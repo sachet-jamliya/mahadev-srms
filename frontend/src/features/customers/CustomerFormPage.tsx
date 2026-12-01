@@ -5,8 +5,10 @@ import { fieldErrorsOf } from '../../lib/errors'
 import { blankToNull } from '../../lib/format'
 import { AddressFields } from './AddressFields'
 import { EMPTY_ADDRESS, type AddressForm } from './addressForm'
-import { useCreateCustomer, useCustomer, useUpdateCustomer } from './api'
-import { RELATION_LABELS, type Customer, type CustomerProfileInput, type CustomerType, type RelationType } from './types'
+import { useCreateCustomer, useCustomer, useCustomerDocuments, useDeleteDocument, useUpdateCustomer, useUploadDocument } from './api'
+import { KYC_SLOTS, NO_KYC_CHANGE, type KycChange } from './kyc'
+import { KycPhotoField } from './KycPhotoField'
+import { RELATION_LABELS, type Customer, type CustomerProfileInput, type CustomerType, type KycDocumentType, type RelationType } from './types'
 
 interface ProfileForm {
   fullName: string
@@ -82,6 +84,15 @@ function CustomerForm({ customer }: { customer?: Customer }) {
   const create = useCreateCustomer()
   const update = useUpdateCustomer(customer?.id ?? 0)
   const mutation = isEdit ? update : create
+  const documents = useCustomerDocuments(customer?.id ?? 0)
+  const uploadDocument = useUploadDocument()
+  const deleteDocument = useDeleteDocument()
+  const [kyc, setKyc] = useState<Record<KycDocumentType, KycChange>>({
+    AADHAAR_FRONT: NO_KYC_CHANGE,
+    AADHAAR_BACK: NO_KYC_CHANGE,
+    PAN_FRONT: NO_KYC_CHANGE,
+  })
+  const saving = mutation.isPending || uploadDocument.isPending || deleteDocument.isPending
   const errors = fieldErrorsOf(mutation.error)
   const addressErrors = Object.fromEntries(
     Object.entries(errors)
@@ -91,11 +102,31 @@ function CustomerForm({ customer }: { customer?: Customer }) {
 
   const set = (key: keyof ProfileForm) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value })
 
+  /** After the customer is saved: upload chosen KYC photos and remove cleared ones, then open the customer. */
+  async function saveKycAndOpen(customerId: number) {
+    const failed: string[] = []
+    for (const slot of KYC_SLOTS) {
+      const change = kyc[slot.type]
+      const existing = documents.data?.find((d) => d.documentType === slot.type)
+      try {
+        if (change.file) await uploadDocument.mutateAsync({ customerId, documentType: slot.type, file: change.file })
+        else if (change.remove && existing) await deleteDocument.mutateAsync({ customerId, documentId: existing.id })
+      } catch (err) {
+        failed.push(`${slot.title} (${err instanceof Error ? err.message : 'failed'})`)
+      }
+    }
+    const notice = failed.length
+      ? `The customer was saved, but these photos could not be saved: ${failed.join('; ')}. Edit the customer to try again.`
+      : undefined
+    navigate(`/customers/${customerId}`, { state: notice ? { notice } : undefined })
+  }
+
   function onSubmit(e: FormEvent) {
     e.preventDefault()
+    if (KYC_SLOTS.some((s) => kyc[s.type].problem)) return
     const input = toInput(form)
     if (isEdit) {
-      update.mutate(input, { onSuccess: (c) => navigate(`/customers/${c.id}`) })
+      update.mutate(input, { onSuccess: (c) => saveKycAndOpen(c.id) })
     } else {
       const addressInput = withAddress
         ? {
@@ -108,7 +139,7 @@ function CustomerForm({ customer }: { customer?: Customer }) {
             pinCode: address.pinCode.trim(),
           }
         : null
-      create.mutate({ ...input, address: addressInput }, { onSuccess: (c) => navigate(`/customers/${c.id}`) })
+      create.mutate({ ...input, address: addressInput }, { onSuccess: (c) => saveKycAndOpen(c.id) })
     }
   }
 
@@ -194,12 +225,27 @@ function CustomerForm({ customer }: { customer?: Customer }) {
         </Card>
       )}
 
+      <Card title="KYC documents (optional)">
+        <p className="mb-3 text-sm text-slate-500">Photos of the customer's cards. JPEG, JPG or PNG, up to 5 MB each.</p>
+        <div className="grid gap-4 md:grid-cols-3">
+          {KYC_SLOTS.map((slot) => (
+            <KycPhotoField
+              key={slot.type}
+              slot={slot}
+              existing={documents.data?.find((d) => d.documentType === slot.type)}
+              change={kyc[slot.type]}
+              onChange={(change) => setKyc({ ...kyc, [slot.type]: change })}
+            />
+          ))}
+        </div>
+      </Card>
+
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={() => navigate(backTo)}>
           Cancel
         </Button>
-        <Button type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? 'Saving…' : isEdit ? 'Save changes' : 'Create customer'}
+        <Button type="submit" disabled={saving}>
+          {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create customer'}
         </Button>
       </div>
     </form>

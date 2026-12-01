@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { Badge, Card, ErrorBanner, Spinner } from '../../components/ui'
 import { formatDate } from '../../lib/format'
+import { DownloadInvoiceLink } from '../invoices/DownloadInvoiceLink'
 import { useCustomerVehicles } from './api'
 import { CATEGORY_LABELS, STATUS_LABELS, validity, vehicleTitle } from './labels'
 
@@ -31,14 +32,16 @@ export function CustomerVehiclesCard({ customerId, canAdd }: { customerId: numbe
         {vehicles?.map((v) => {
           const battery = validity(v.batteryWarrantyUntil)
           return (
-            <Link
+            // The whole box opens the scooter (stretched title link); the download links sit above it.
+            <div
               key={v.id}
-              to={`/customers/${customerId}/vehicles/${v.id}`}
-              className="block rounded-lg border border-slate-200 p-3 transition-colors hover:border-brand-600/40 hover:bg-slate-50"
+              className="relative rounded-lg border border-slate-200 p-3 transition-colors hover:border-brand-600/40 hover:bg-slate-50"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium">{vehicleTitle(v)}</span>
+                  <Link to={`/customers/${customerId}/vehicles/${v.id}`} className="text-sm font-medium after:absolute after:inset-0">
+                    {vehicleTitle(v)}
+                  </Link>
                   {v.color && <span className="text-xs text-slate-500">· {v.color}</span>}
                 </div>
                 <div className="flex gap-1.5">
@@ -52,7 +55,26 @@ export function CustomerVehiclesCard({ customerId, canAdd }: { customerId: numbe
                 <span>Bought: {formatDate(v.purchaseDate)}</span>
                 {battery && <span className={battery.expired ? 'text-red-600' : ''}>Battery warranty: {battery.text.toLowerCase()}</span>}
               </div>
-            </Link>
+              <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 text-xs">
+                <span className="text-slate-500">Insurance copy:</span>
+                {v.insuranceCopy ? (
+                  <>
+                    <DownloadInvoiceLink pdfUrl={v.insuranceCopy.url} label="Download" className="relative z-10" />
+                    <a
+                      href={`${v.insuranceCopy.url}?inline=true`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="relative z-10 text-slate-600 hover:underline"
+                      title={v.insuranceCopy.fileName}
+                    >
+                      View
+                    </a>
+                  </>
+                ) : (
+                  <span className="text-slate-400">not uploaded</span>
+                )}
+              </div>
+            </div>
           )
         })}
       </div>

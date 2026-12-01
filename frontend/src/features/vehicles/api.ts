@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type PageResponse } from '../../lib/api'
-import type { Vehicle, VehicleInput, VehicleStatus } from './types'
+import type { InsuranceCopyLink, Vehicle, VehicleInput, VehicleStatus } from './types'
 
 export const vehicleKeys = {
   // Nested under the customer so customer-wide invalidation (timeline etc.) also refreshes these.
@@ -55,6 +55,37 @@ export function useSaveVehicle(customerId: number, vehicleId?: number) {
       vehicleId
         ? api.put<Vehicle>(`/customers/${customerId}/vehicles/${vehicleId}`, input)
         : api.post<Vehicle>(`/customers/${customerId}/vehicles`, input),
+    onSuccess: invalidate,
+  })
+}
+
+/** Insurance copies for the customers on the current list page, in one request. */
+export function useInsuranceCopiesByCustomers(customerIds: number[]) {
+  return useQuery({
+    queryKey: ['vehicles', 'insurance-copies', customerIds],
+    queryFn: () =>
+      api.get<Record<string, InsuranceCopyLink[]>>('/vehicles/insurance-copies', { customerIds: customerIds.join(',') }),
+    enabled: customerIds.length > 0,
+  })
+}
+
+/** Uploads (or replaces) the customer's insurance policy copy (PDF) for a scooter. */
+export function useUploadInsuranceCopy(customerId: number) {
+  const invalidate = useInvalidateVehicles(customerId)
+  return useMutation({
+    mutationFn: ({ vehicleId, file }: { vehicleId: number; file: File }) => {
+      const body = new FormData()
+      body.append('file', file)
+      return api.post<Vehicle>(`/customers/${customerId}/vehicles/${vehicleId}/insurance-copy`, body)
+    },
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteInsuranceCopy(customerId: number) {
+  const invalidate = useInvalidateVehicles(customerId)
+  return useMutation({
+    mutationFn: (vehicleId: number) => api.delete(`/customers/${customerId}/vehicles/${vehicleId}/insurance-copy`),
     onSuccess: invalidate,
   })
 }

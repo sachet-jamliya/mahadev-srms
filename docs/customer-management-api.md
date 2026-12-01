@@ -58,7 +58,22 @@ The first address is primary automatically. Sending `"primary": true` moves the 
 | DELETE | `/api/customers/{id}/documents/{docId}` | Removes record and file |
 
 Only PDF, JPG and PNG up to 5 MB. `documentType`: `AADHAAR`, `PAN`, `DRIVING_LICENCE`, `ADDRESS_PROOF`,
-`GST_CERTIFICATE`, `OTHER`. Files are stored under `srms.storage.customer-documents-dir` with generated names.
+`GST_CERTIFICATE`, `OTHER`, and the onboarding KYC photos `AADHAAR_FRONT`, `AADHAAR_BACK`, `PAN_FRONT`.
+Files are stored under `srms.storage.customer-documents-dir` in one folder per customer, with meaningful names
+that are also used as the download name (the uploader's original name is kept in `originalFileName`):
+
+```
+CUST-0001/CUST-0001_Kavita-Patel_Aadhaar-Front_20261201-163045.png
+CUST-0001/CUST-0001_Kavita-Patel_PAN-Card_20261201-163045.jpg
+CUST-0001/CUST-0001_Kavita-Patel_Insurance_MP09AB4321_20261201-163110.pdf   (registration, or chassis if not registered)
+```
+
+Pattern: `<customer code>_<customer name>_<document>[_<scooter>]_<yyyyMMdd-HHmmss in IST>.<ext>`, letters, digits and
+hyphens only; a clash within the same second adds `-2`. ID numbers (Aadhaar, PAN) are never part of a name.
+Files uploaded before this naming existed are renamed automatically on the next start.
+
+The KYC photo types accept **JPEG/JPG/PNG only** (checked by content, 422 otherwise) and a customer has at most one
+of each: uploading `AADHAAR_FRONT` again replaces the earlier one. They are optional.
 
 ## Notes
 
@@ -109,6 +124,18 @@ Body fields (required in **bold**):
 - Purchase: **`purchaseDate`**, `deliveryDate` (not before purchase), `invoiceNumber`, `exShowroomPrice`, `onRoadPrice`
 - Warranty and insurance: `batteryWarrantyUntil`, `vehicleWarrantyUntil` (shown as the motor warranty), `insuranceProvider`, `insurancePolicyNumber`, `insuranceValidUntil`
 - `status` (`ACTIVE` / `TRANSFERRED` / `SCRAPPED`, default `ACTIVE`), `remarks`
+
+**Insurance copy** (the customer's policy, one PDF per scooter, up to 5 MB):
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/customers/{id}/vehicles/{vehicleId}/insurance-copy` | Multipart field `file`; uploads or replaces it and returns the scooter |
+| GET | `/api/customers/{id}/vehicles/{vehicleId}/insurance-copy?inline=` | Download, or open in the browser with `inline=true` |
+| DELETE | `/api/customers/{id}/vehicles/{vehicleId}/insurance-copy` | Remove it |
+| GET | `/api/vehicles/insurance-copies?customerIds=1,2,3` | Insurance copies per customer, newest purchase first (for the customer list's download column) |
+
+The scooter response's `insuranceCopy` is `{fileName, size, uploadedAt, url}` or null. Files that are not real PDFs
+(checked by content, not just the name) are rejected with 422.
 
 Chassis, motor, battery and registration numbers are stored upper-case without spaces or hyphens and must be unique
 across all customers (409 otherwise). Responses add `vehicleModelId` and `modelName` (the model's name when the scooter was sold, e.g. "Ampere Nexus IoT") and an `owner` summary (`id`, `customerCode`, `fullName`, `primaryMobile`).

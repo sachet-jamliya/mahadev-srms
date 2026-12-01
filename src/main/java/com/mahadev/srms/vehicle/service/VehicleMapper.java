@@ -1,5 +1,6 @@
 package com.mahadev.srms.vehicle.service;
 
+import com.mahadev.srms.common.storage.StoredFileNames;
 import com.mahadev.srms.customer.entity.Customer;
 import com.mahadev.srms.vehicle.dto.VehicleResponse;
 import com.mahadev.srms.vehicle.entity.CustomerVehicle;
@@ -26,8 +27,17 @@ final class VehicleMapper {
                 v.getChargerNumber(), v.getMotorPowerWatts(), v.getRangeKm(), v.getTopSpeedKmph(),
                 v.getPurchaseDate(), v.getDeliveryDate(), v.getInvoiceNumber(), v.getExShowroomPrice(), v.getOnRoadPrice(),
                 v.getVehicleWarrantyUntil(), v.getBatteryWarrantyUntil(),
-                v.getInsuranceProvider(), v.getInsurancePolicyNumber(), v.getInsuranceValidUntil(),
+                v.getInsuranceProvider(), v.getInsurancePolicyNumber(), v.getInsuranceValidUntil(), insuranceCopy(v),
                 v.getStatus(), v.getRemarks(), v.getCreatedAt(), v.getUpdatedAt());
+    }
+
+    private static VehicleResponse.InsuranceCopy insuranceCopy(CustomerVehicle v) {
+        if (v.getInsuranceCopyStoredName() == null) {
+            return null;
+        }
+        String url = "/api/customers/%d/vehicles/%d/insurance-copy".formatted(v.getCustomer().getId(), v.getId());
+        return new VehicleResponse.InsuranceCopy(StoredFileNames.fileNameOf(v.getInsuranceCopyStoredName()), v.getInsuranceCopyFileName(),
+                v.getInsuranceCopyFileSize() == null ? 0 : v.getInsuranceCopyFileSize(), v.getInsuranceCopyUploadedAt(), url);
     }
 
     /** Copy in ECONOMY, CITY, POWER order so the JSON is stable. */

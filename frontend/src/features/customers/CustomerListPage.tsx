@@ -5,6 +5,8 @@ import { formatDate, humanize } from '../../lib/format'
 import type { InvoiceLink } from '../invoices/types'
 import { useInvoicesByCustomers } from '../invoices/api'
 import { DownloadInvoiceLink } from '../invoices/DownloadInvoiceLink'
+import { useInsuranceCopiesByCustomers } from '../vehicles/api'
+import type { InsuranceCopyLink } from '../vehicles/types'
 import { useCustomers } from './api'
 import type { CustomerStatus, CustomerType } from './types'
 
@@ -39,7 +41,9 @@ export function CustomerListPage() {
 
   const { data, isPending, isFetching, error } = useCustomers({ q, status, type, page, size: PAGE_SIZE })
   // One request for the invoices of every customer on this page.
-  const invoices = useInvoicesByCustomers(data?.content.map((c) => c.id) ?? [])
+  const pageIds = data?.content.map((c) => c.id) ?? []
+  const invoices = useInvoicesByCustomers(pageIds)
+  const insuranceCopies = useInsuranceCopiesByCustomers(pageIds)
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -93,19 +97,20 @@ export function CustomerListPage() {
                 <th className="px-4 py-3">Status</th>
                 <th className="hidden px-4 py-3 md:table-cell">Since</th>
                 <th className="px-4 py-3">Invoice</th>
+                <th className="px-4 py-3">Insurance copy</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isPending && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
                     Loading customers…
                   </td>
                 </tr>
               )}
               {data?.content.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={8} className="px-4 py-12 text-center text-slate-500">
                     {q || status || type ? 'No customers match these filters.' : 'No customers yet. Add the first one.'}
                   </td>
                 </tr>
@@ -132,6 +137,9 @@ export function CustomerListPage() {
                   <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{formatDate(c.customerSince)}</td>
                   <td className="whitespace-nowrap px-4 py-3" onClick={(e) => e.stopPropagation()}>
                     <InvoiceCell customerId={c.id} links={invoices.data?.[String(c.id)]} loading={invoices.isPending} />
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <InsuranceCopyCell customerId={c.id} copies={insuranceCopies.data?.[String(c.id)]} loading={insuranceCopies.isPending} />
                   </td>
                 </tr>
               ))}
@@ -165,14 +173,39 @@ function InvoiceCell({ customerId, links, loading }: { customerId: number; links
   if (!links?.length) return <span className="text-slate-400">—</span>
   const [latest] = links
   return (
-    <div className="flex items-center gap-2">
-      <DownloadInvoiceLink pdfUrl={latest.pdfUrl} label={links.length > 1 ? 'Latest' : 'Download'} />
-      <span className="hidden text-xs text-slate-500 xl:inline" title={latest.modelName}>
+    <div className="flex flex-col items-start gap-1">
+      <div className="flex items-center gap-2">
+        <DownloadInvoiceLink pdfUrl={latest.pdfUrl} label={links.length > 1 ? 'Latest' : 'Download'} />
+        <a href={`${latest.pdfUrl}?inline=true`} target="_blank" rel="noreferrer" className="text-xs text-slate-600 hover:underline">
+          View
+        </a>
+        {links.length > 1 && (
+          <Link to={`/invoices?customerId=${customerId}`} className="text-xs text-brand-700 hover:underline">
+            All {links.length}
+          </Link>
+        )}
+      </div>
+      <span className="text-xs tabular-nums text-slate-500" title={latest.modelName}>
         {latest.invoiceNumber}
       </span>
-      {links.length > 1 && (
-        <Link to={`/invoices?customerId=${customerId}`} className="text-xs text-brand-700 hover:underline">
-          All {links.length}
+    </div>
+  )
+}
+
+/** Latest scooter's insurance copy to download or view; with several scooters, a link to the customer's page. */
+function InsuranceCopyCell({ customerId, copies, loading }: { customerId: number; copies?: InsuranceCopyLink[]; loading: boolean }) {
+  if (loading) return <span className="text-xs text-slate-400">…</span>
+  if (!copies?.length) return <span className="text-slate-400">—</span>
+  const [latest] = copies
+  return (
+    <div className="flex items-center gap-2" title={`${latest.modelName} · ${latest.chassisNumber} · ${latest.fileName}`}>
+      <DownloadInvoiceLink pdfUrl={latest.url} label={copies.length > 1 ? 'Latest' : 'Download'} />
+      <a href={`${latest.url}?inline=true`} target="_blank" rel="noreferrer" className="text-xs text-slate-600 hover:underline">
+        View
+      </a>
+      {copies.length > 1 && (
+        <Link to={`/customers/${customerId}`} className="text-xs text-brand-700 hover:underline">
+          All {copies.length}
         </Link>
       )}
     </div>

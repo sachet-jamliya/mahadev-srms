@@ -9,6 +9,7 @@ import com.mahadev.srms.customer.entity.Customer;
 import com.mahadev.srms.customer.entity.CustomerStatus;
 import com.mahadev.srms.customer.service.CustomerActivityService;
 import com.mahadev.srms.customer.service.CustomerService;
+import com.mahadev.srms.customer.service.DocumentStorageService;
 import com.mahadev.srms.vehicle.dto.VehicleRequest;
 import com.mahadev.srms.vehicle.dto.VehicleResponse;
 import com.mahadev.srms.vehicle.entity.CustomerVehicle;
@@ -37,6 +38,7 @@ public class CustomerVehicleService {
     private final CustomerVehicleRepository vehicleRepository;
     private final CustomerActivityService activityService;
     private final VehicleModelService modelService;
+    private final DocumentStorageService storage;
 
     @Transactional(readOnly = true)
     public List<VehicleResponse> list(Long customerId) {
@@ -78,6 +80,9 @@ public class CustomerVehicleService {
     public void delete(Long customerId, Long vehicleId) {
         CustomerVehicle vehicle = find(customerId, vehicleId);
         vehicleRepository.delete(vehicle);
+        if (vehicle.getInsuranceCopyStoredName() != null) {
+            VehicleInsuranceCopyService.deleteAfterCommit(storage, vehicle.getInsuranceCopyStoredName());
+        }
         activityService.record(vehicle.getCustomer(), ActivityType.VEHICLE_REMOVED,
                 "Vehicle removed: " + describe(vehicle), "VEHICLE", vehicleId);
     }

@@ -41,11 +41,20 @@ public record VehicleResponse(
         String insuranceProvider,
         String insurancePolicyNumber,
         LocalDate insuranceValidUntil,
+        /** The uploaded insurance policy copy (PDF), or null if none. */
+        InsuranceCopy insuranceCopy,
         VehicleStatus status,
         String remarks,
         Instant createdAt,
         Instant updatedAt
 ) {
+
+    /**
+     * Uploaded insurance copy; {@code url} downloads it as {@code fileName} (add {@code ?inline=true} to open it in the
+     * browser). {@code originalFileName} is the name it had on the uploader's device.
+     */
+    public record InsuranceCopy(String fileName, String originalFileName, long size, Instant uploadedAt, String url) {
+    }
 
     /** Just enough about the owner to show and link them from a vehicle list. */
     public record OwnerSummary(Long id, String customerCode, String fullName, String primaryMobile) {

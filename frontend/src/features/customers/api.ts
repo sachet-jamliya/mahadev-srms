@@ -6,6 +6,7 @@ import type {
   AddressInput,
   Customer,
   CustomerCreateInput,
+  CustomerDocument,
   CustomerProfileInput,
   CustomerSearch,
   CustomerStatus,
@@ -19,6 +20,7 @@ export const customerKeys = {
   addresses: (id: number) => ['customers', id, 'addresses'] as const,
   notes: (id: number) => ['customers', id, 'notes'] as const,
   timeline: (id: number) => ['customers', id, 'timeline'] as const,
+  documents: (id: number) => ['customers', id, 'documents'] as const,
 }
 
 export function useCustomers(search: CustomerSearch) {
@@ -113,6 +115,36 @@ export function useDeleteAddress(customerId: number) {
   const invalidate = useInvalidateCustomer()
   return useMutation({
     mutationFn: (addressId: number) => api.delete(`/customers/${customerId}/addresses/${addressId}`),
+    onSuccess: invalidate,
+  })
+}
+
+export function useCustomerDocuments(id: number) {
+  return useQuery({
+    queryKey: customerKeys.documents(id),
+    queryFn: () => api.get<CustomerDocument[]>(`/customers/${id}/documents`),
+    enabled: id > 0,
+  })
+}
+
+export function useUploadDocument() {
+  const invalidate = useInvalidateCustomer()
+  return useMutation({
+    mutationFn: ({ customerId, documentType, file }: { customerId: number; documentType: string; file: File }) => {
+      const body = new FormData()
+      body.append('file', file)
+      body.append('documentType', documentType)
+      return api.post<CustomerDocument>(`/customers/${customerId}/documents`, body)
+    },
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteDocument() {
+  const invalidate = useInvalidateCustomer()
+  return useMutation({
+    mutationFn: ({ customerId, documentId }: { customerId: number; documentId: number }) =>
+      api.delete(`/customers/${customerId}/documents/${documentId}`),
     onSuccess: invalidate,
   })
 }

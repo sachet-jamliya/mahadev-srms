@@ -19,6 +19,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.Set;
@@ -121,6 +122,21 @@ public class CustomerVehicle extends BaseEntity {
     private String insurancePolicyNumber;
 
     private LocalDate insuranceValidUntil;
+
+    /**
+     * The customer's insurance policy copy (PDF): its path in document storage, e.g.
+     * "CUST-0001/CUST-0001_Kavita-Patel_Insurance_MP09AB4321_20261201-163110.pdf". Replaces the older, 60-character
+     * insurance_copy_stored_name column, whose values {@code StoredFileNameMigration} moves here.
+     */
+    @Column(name = "insurance_copy_path", length = 255)
+    private String insuranceCopyStoredName;
+
+    @Column(length = 255)
+    private String insuranceCopyFileName;
+
+    private Long insuranceCopyFileSize;
+
+    private Instant insuranceCopyUploadedAt;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)

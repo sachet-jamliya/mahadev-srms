@@ -1,9 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { Badge, Button, Card, ErrorBanner, Spinner, Textarea } from '../../components/ui'
 import { fieldErrorsOf } from '../../lib/errors'
 import { blankToNull, formatDate, formatDateTime, humanize } from '../../lib/format'
 import { AddressFields } from './AddressFields'
+import { KycDocumentsCard } from './KycDocumentsCard'
 import { EMPTY_ADDRESS, type AddressForm } from './addressForm'
 import {
   useAddNote,
@@ -22,6 +23,8 @@ import { CustomerVehiclesCard } from '../vehicles/CustomerVehiclesCard'
 export function CustomerDetailPage() {
   const id = Number(useParams().customerId)
   const { data: customer, error, isPending } = useCustomer(id)
+  // Set by the customer form when the customer saved but a KYC photo didn't.
+  const notice = (useLocation().state as { notice?: string } | null)?.notice
 
   if (isPending) return <Spinner />
   if (error) {
@@ -36,11 +39,17 @@ export function CustomerDetailPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       <Header customer={customer} />
+      {notice && (
+        <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          {notice}
+        </div>
+      )}
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           <ProfileCard customer={customer} />
           <CustomerVehiclesCard customerId={id} canAdd={customer.status === 'ACTIVE'} />
           <AddressesCard customerId={id} />
+          <KycDocumentsCard customerId={id} />
           <NotesCard customerId={id} />
         </div>
         <TimelineCard customerId={id} />

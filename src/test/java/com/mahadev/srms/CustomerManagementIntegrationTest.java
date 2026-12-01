@@ -214,7 +214,7 @@ class CustomerManagementIntegrationTest {
         mvc.perform(get("/api/vehicles").param("q", "nexus iot"))
                 .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(vehicleId), hasSize(1)));
         mvc.perform(get("/api/vehicles").param("q", "magnus"))
-                .andExpect(jsonPath("$.totalElements").value(0));
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(vehicleId), hasSize(0)));
         mvc.perform(get("/api/vehicle-models/" + nexusIot))
                 .andExpect(jsonPath("$.scootersSold").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
 
@@ -367,6 +367,171 @@ class CustomerManagementIntegrationTest {
                         + "%04d".formatted(sequence + 1)))
                 .andExpect(jsonPath("$.grandTotal").value(125000.00));
         mvc.perform(get(base)).andExpect(jsonPath("$", hasSize(2)));
+    }
+
+    @Test
+    void attachesInsuranceCopyPdfToScooter() throws Exception {
+        long customerId = createCustomer("Insured Owner");
+        long vehicleId = id(postJson("/api/customers/" + customerId + "/vehicles", """
+                {"vehicleModelId":%d,"category":"RTO","chassisNumber":"INS0000001","motorNumber":"INSM000001",
+                 "insuranceProvider":"HDFC Ergo","insurancePolicyNumber":"POL-1","purchaseDate":"%s"}"""
+                .formatted(modelId("Magnus Neo"), LocalDate.now()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.insuranceCopy").doesNotExist())
+                .andReturn().getResponse().getContentAsString());
+        String url = "/api/customers/" + customerId + "/vehicles/" + vehicleId + "/insurance-copy";
+        byte[] pdf = "%PDF-1.7 policy".getBytes();
+
+        mvc.perform(multipart(url).file(new MockMultipartFile("file", "policy.pdf", "application/pdf", pdf)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.insuranceProvider").value("HDFC Ergo"))
+                .andExpect(jsonPath("$.insuranceCopy.fileName").value(org.hamcrest.Matchers.matchesPattern(
+                        "CUST-\\d{4}_Insured-Owner_Insurance_INS0000001_\\d{8}-\\d{6}\\.pdf")))
+                .andExpect(jsonPath("$.insuranceCopy.originalFileName").value("policy.pdf"))
+                .andExpect(jsonPath("$.insuranceCopy.size").value(pdf.length))
+                .andExpect(jsonPath("$.insuranceCopy.url").value(url));
+        mvc.perform(get(url).param("inline", "true"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/pdf"))
+                .andExpect(header().string("Content-Disposition", startsWith("inline")))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("_Insured-Owner_Insurance_INS0000001_")))
+                .andExpect(content().bytes(pdf));
+
+        // Only real PDFs: wrong type, or a non-PDF file sent as application/pdf.
+        mvc.perform(multipart(url).file(new MockMultipartFile("file", "photo.png", "image/png", new byte[]{1, 2, 3})))
+                .andExpect(status().isUnprocessableContent());
+        mvc.perform(multipart(url).file(new MockMultipartFile("file", "fake.pdf", "application/pdf", "hello".getBytes())))
+                .andExpect(status().isUnprocessableContent());
+
+        // Replacing keeps one copy per scooter.
+        byte[] renewed = "%PDF-1.7 renewed".getBytes();
+        mvc.perform(multipart(url).file(new MockMultipartFile("file", "renewed.pdf", "application/pdf", renewed)))
+                .andExpect(jsonPath("$.insuranceCopy.originalFileName").value("renewed.pdf"));
+        mvc.perform(get(url)).andExpect(content().bytes(renewed));
+        mvc.perform(get("/api/vehicles/insurance-copies").param("customerIds", customerId + ",999999"))
+                .andExpect(jsonPath("$['" + customerId + "'][0].vehicleId").value(vehicleId))
+                .andExpect(jsonPath("$['" + customerId + "'][0].fileName").value(org.hamcrest.Matchers.matchesPattern(
+                        "CUST-\\d{4}_Insured-Owner_Insurance_INS0000001_\\d{8}-\\d{6}(-\\d)?\\.pdf")))
+                .andExpect(jsonPath("$['" + customerId + "'][0].url").value(url))
+                .andExpect(jsonPath("$['999999']").doesNotExist());
+
+        mvc.perform(delete(url)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/customers/" + customerId + "/vehicles/" + vehicleId))
+                .andExpect(jsonPath("$.insuranceCopy").doesNotExist());
+        mvc.perform(get("/api/vehicles/insurance-copies").param("customerIds", String.valueOf(customerId)))
+                .andExpect(jsonPath("$['" + customerId + "']").doesNotExist());
+        mvc.perform(get(url)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void storesAadhaarAndPanPhotos() throws Exception {
+        long customerId = createCustomer("Kyc Owner");
+        String url = "/api/customers/" + customerId + "/documents";
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+        byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16};
+
+        mvc.perform(multipart(url).file(new MockMultipartFile("file", "aadhaar-front.png", "image/png", png))
+                        .param("documentType", "AADHAAR_FRONT"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.documentType").value("AADHAAR_FRONT"));
+        mvc.perform(multipart(url).file(new MockMultipartFile("file", "aadhaar-back.jpg", "image/jpg", jpeg))
+                        .param("documentType", "AADHAAR_BACK"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.contentType").value("image/jpeg"));
+        mvc.perform(multipart(url).file(new MockMultipartFile("file", "pan.jpeg", "image/jpeg", jpeg))
+                        .param("documentType", "PAN_FRONT"))
+                .andExpect(status().isCreated());
+
+        // Images only for these: a PDF, or a non-image named .png, is rejected.
+        mvc.perform(multipart(url).file(new MockMultipartFile("file", "pan.pdf", "application/pdf", "%PDF-1.7".getBytes()))
+                        .param("documentType", "PAN_FRONT"))
+                .andExpect(status().isUnprocessableContent());
+        mvc.perform(multipart(url).file(new MockMultipartFile("file", "fake.png", "image/png", "hello".getBytes()))
+                        .param("documentType", "AADHAAR_FRONT"))
+                .andExpect(status().isUnprocessableContent());
+
+        // Uploading the same side again replaces it: still one of each.
+        mvc.perform(multipart(url).file(new MockMultipartFile("file", "aadhaar-front-new.png", "image/png", png))
+                        .param("documentType", "AADHAAR_FRONT"))
+                .andExpect(status().isCreated());
+        mvc.perform(get(url))
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[?(@.documentType == 'AADHAAR_FRONT')].originalFileName").value("aadhaar-front-new.png"))
+                .andExpect(jsonPath("$[?(@.documentType == 'AADHAAR_FRONT')].fileName").value(org.hamcrest.Matchers.contains(
+                        org.hamcrest.Matchers.matchesPattern("CUST-\\d{4}_Kyc-Owner_Aadhaar-Front_\\d{8}-\\d{6}(-2)?\\.png"))))
+                .andExpect(jsonPath("$[?(@.documentType == 'PAN_FRONT')].fileName").value(org.hamcrest.Matchers.contains(
+                        org.hamcrest.Matchers.matchesPattern("CUST-\\d{4}_Kyc-Owner_PAN-Card_\\d{8}-\\d{6}\\.jpg"))));
+
+        // The replacement was uploaded within the same second as the first: it must still be the file on disk.
+        String docs = mvc.perform(get(url)).andReturn().getResponse().getContentAsString();
+        java.util.List<String> fronts = JsonPath.read(docs, "$[?(@.documentType == 'AADHAAR_FRONT')].downloadUrl");
+        mvc.perform(get(fronts.getFirst()))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(png))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("_Kyc-Owner_Aadhaar-Front_")));
+    }
+
+    @Autowired
+    com.mahadev.srms.vehicle.service.StoredFileNameMigration fileNameMigration;
+
+    @Autowired
+    com.mahadev.srms.customer.repository.CustomerDocumentRepository documentRepository;
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @org.springframework.beans.factory.annotation.Value("${srms.storage.customer-documents-dir}")
+    String storageDir;
+
+    @Test
+    void renamesFilesUploadedBeforeMeaningfulNames() throws Exception {
+        long customerId = createCustomer("Old Upload");
+        java.nio.file.Path root = java.nio.file.Path.of(storageDir).toAbsolutePath();
+        java.nio.file.Files.createDirectories(root);
+
+        // A document stored the old way: random name in the storage root.
+        long docId = id(mvc.perform(multipart("/api/customers/" + customerId + "/documents")
+                        .file(new MockMultipartFile("file", "dl.pdf", "application/pdf", "%PDF-1.7 dl".getBytes()))
+                        .param("documentType", "DRIVING_LICENCE"))
+                .andReturn().getResponse().getContentAsString());
+        var doc = documentRepository.findById(docId).orElseThrow();
+        java.nio.file.Files.move(root.resolve(doc.getStoredFileName()), root.resolve("0b6a1c1e-old.pdf"));
+        doc.setStoredFileName("0b6a1c1e-old.pdf");
+        documentRepository.save(doc);
+
+        // An insurance copy recorded in the old 60-character column.
+        long vehicleId = id(postJson("/api/customers/" + customerId + "/vehicles", """
+                {"vehicleModelId":%d,"category":"RTO","chassisNumber":"OLD0000001","motorNumber":"OLDM000001",
+                 "purchaseDate":"%s"}""".formatted(modelId("Reo"), LocalDate.now()))
+                .andReturn().getResponse().getContentAsString());
+        java.nio.file.Files.writeString(root.resolve("7f3e-old-policy.pdf"), "%PDF-1.7 policy");
+        jdbc.execute("alter table customer_vehicles add column insurance_copy_stored_name varchar(60)");
+        try {
+            jdbc.update("update customer_vehicles set insurance_copy_stored_name = ?, insurance_copy_file_name = ?,"
+                    + " insurance_copy_file_size = 15, insurance_copy_uploaded_at = current_timestamp where id = ?",
+                    "7f3e-old-policy.pdf", "policy.pdf", vehicleId);
+
+            fileNameMigration.run(null);
+            fileNameMigration.run(null); // running again changes nothing
+
+            mvc.perform(get("/api/customers/" + customerId + "/documents"))
+                    .andExpect(jsonPath("$[0].fileName").value(org.hamcrest.Matchers.matchesPattern(
+                            "CUST-\\d{4}_Old-Upload_Driving-Licence_\\d{8}-\\d{6}\\.pdf")));
+            mvc.perform(get("/api/customers/" + customerId + "/documents/" + docId + "/download"))
+                    .andExpect(content().bytes("%PDF-1.7 dl".getBytes()));
+            mvc.perform(get("/api/customers/" + customerId + "/vehicles/" + vehicleId))
+                    .andExpect(jsonPath("$.insuranceCopy.fileName").value(org.hamcrest.Matchers.matchesPattern(
+                            "CUST-\\d{4}_Old-Upload_Insurance_OLD0000001_\\d{8}-\\d{6}\\.pdf")))
+                    .andExpect(jsonPath("$.insuranceCopy.originalFileName").value("policy.pdf"));
+            mvc.perform(get("/api/customers/" + customerId + "/vehicles/" + vehicleId + "/insurance-copy"))
+                    .andExpect(content().string("%PDF-1.7 policy"));
+            org.junit.jupiter.api.Assertions.assertFalse(java.nio.file.Files.exists(root.resolve("0b6a1c1e-old.pdf")));
+            org.junit.jupiter.api.Assertions.assertFalse(java.nio.file.Files.exists(root.resolve("7f3e-old-policy.pdf")));
+            org.junit.jupiter.api.Assertions.assertNull(jdbc.queryForObject(
+                    "select insurance_copy_stored_name from customer_vehicles where id = ?", String.class, vehicleId));
+        } finally {
+            jdbc.execute("alter table customer_vehicles drop column insurance_copy_stored_name");
+        }
     }
 
     @Test

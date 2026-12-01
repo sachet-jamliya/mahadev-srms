@@ -97,3 +97,23 @@ export interface CustomerSearch {
   page: number
   size: number
 }
+
+/** The optional KYC photos taken at onboarding (images only, one of each per customer). */
+export type KycDocumentType = 'AADHAAR_FRONT' | 'AADHAAR_BACK' | 'PAN_FRONT'
+
+/** Mirrors DocumentResponse. */
+export interface CustomerDocument {
+  id: number
+  documentType: string
+  /** Meaningful stored name, also the download name, e.g. CUST-0001_Kavita-Patel_PAN-Card_20261201-163045.jpg */
+  fileName: string
+  /** Name the file had on the uploader's device. */
+  originalFileName: string
+  contentType: string
+  fileSize: number
+  remarks: string | null
+  uploadedBy: string | null
+  uploadedAt: string
+  /** e.g. /api/customers/1/documents/4/download; add ?inline=true to show it in the browser */
+  downloadUrl: string
+}

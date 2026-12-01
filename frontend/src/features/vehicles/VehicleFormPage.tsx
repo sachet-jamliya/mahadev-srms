@@ -5,7 +5,8 @@ import { fieldErrorsOf } from '../../lib/errors'
 import { useCustomer } from '../customers/api'
 import { useVehicleModels } from '../vehicle-models/api'
 import type { VehicleModel } from '../vehicle-models/types'
-import { useSaveVehicle, useVehicle } from './api'
+import { useDeleteInsuranceCopy, useSaveVehicle, useUploadInsuranceCopy, useVehicle } from './api'
+import { InsuranceCopyPicker } from './InsuranceCopyPicker'
 import { BATTERY_LABELS, CATEGORY_LABELS, SPEED_MODE_LABELS, STATUS_LABELS, vehicleTitle } from './labels'
 import type { SpeedMode, Vehicle, VehicleCategory, VehicleInput } from './types'
 
@@ -149,6 +150,13 @@ function VehicleForm({ customerId, customerName, models, vehicle }: FormProps) {
   const [form, setForm] = useState<FormState>(() => toForm(vehicle))
   const [speedModes, setSpeedModes] = useState<SpeedMode[]>(() => vehicle?.speedModes ?? [])
   const save = useSaveVehicle(customerId, vehicle?.id)
+  const uploadCopy = useUploadInsuranceCopy(customerId)
+  const deleteCopy = useDeleteInsuranceCopy(customerId)
+  const [copy, setCopy] = useState<{ file: File | null; removeExisting: boolean; problem: string | null }>({
+    file: null,
+    removeExisting: false,
+    problem: null,
+  })
   const errors = fieldErrorsOf(save.error)
   const backTo = vehicle ? `/customers/${customerId}/vehicles/${vehicle.id}` : `/customers/${customerId}`
 
@@ -226,7 +234,22 @@ function VehicleForm({ customerId, customerName, models, vehicle }: FormProps) {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
-    save.mutate(toInput(form, speedModes), { onSuccess: (v) => navigate(`/customers/${customerId}/vehicles/${v.id}`) })
+    if (copy.problem) return
+    save.mutate(toInput(form, speedModes), {
+      onSuccess: async (v) => {
+        // The scooter is saved first; the PDF needs its id. If the upload fails the scooter page offers a retry.
+        let notice: string | undefined
+        try {
+          if (copy.file) await uploadCopy.mutateAsync({ vehicleId: v.id, file: copy.file })
+          else if (copy.removeExisting && vehicle?.insuranceCopy) await deleteCopy.mutateAsync(v.id)
+        } catch (err) {
+          notice = `The scooter was saved, but the insurance copy could not be ${copy.file ? 'uploaded' : 'removed'}: ${
+            err instanceof Error ? err.message : 'unknown error'
+          }. Try again below.`
+        }
+        navigate(`/customers/${customerId}/vehicles/${v.id}`, { state: notice ? { notice } : undefined })
+      },
+    })
   }
 
   function renderField(f: FieldDef) {
@@ -368,7 +391,18 @@ function VehicleForm({ customerId, customerName, models, vehicle }: FormProps) {
 
       {SECTIONS.map((section) => (
         <Card key={section.title} title={section.title}>
-          <div className="grid gap-4 sm:grid-cols-2">{section.fields.map(renderField)}</div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {section.fields.map(renderField)}
+            {section.title === 'Warranty and insurance' && (
+              <InsuranceCopyPicker
+                existing={vehicle?.insuranceCopy ?? null}
+                file={copy.file}
+                removeExisting={copy.removeExisting}
+                problem={copy.problem}
+                onChange={setCopy}
+              />
+            )}
+          </div>
         </Card>
       ))}
 
@@ -393,8 +427,8 @@ function VehicleForm({ customerId, customerName, models, vehicle }: FormProps) {
         <Button variant="secondary" onClick={() => navigate(backTo)}>
           Cancel
         </Button>
-        <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? 'Saving…' : vehicle ? 'Save changes' : 'Add scooter'}
+        <Button type="submit" disabled={save.isPending || uploadCopy.isPending || deleteCopy.isPending}>
+          {save.isPending || uploadCopy.isPending || deleteCopy.isPending ? 'Saving…' : vehicle ? 'Save changes' : 'Add scooter'}
         </Button>
       </div>
     </form>

@@ -44,6 +44,8 @@ export interface Vehicle {
   insuranceProvider: string | null
   insurancePolicyNumber: string | null
   insuranceValidUntil: string | null
+  /** The customer's insurance policy copy (PDF), if uploaded. */
+  insuranceCopy: InsuranceCopy | null
   status: VehicleStatus
   remarks: string | null
   createdAt: string
@@ -51,4 +53,24 @@ export interface Vehicle {
 }
 
 /** Request body: every Vehicle field except the server-managed ones. */
-export type VehicleInput = Omit<Vehicle, 'id' | 'owner' | 'modelName' | 'createdAt' | 'updatedAt'>
+export type VehicleInput = Omit<Vehicle, 'id' | 'owner' | 'modelName' | 'insuranceCopy' | 'createdAt' | 'updatedAt'>
+
+/** One scooter's insurance copy, as listed per customer for the customer list. */
+export interface InsuranceCopyLink {
+  vehicleId: number
+  modelName: string
+  chassisNumber: string
+  fileName: string
+  url: string
+}
+
+export interface InsuranceCopy {
+  /** Meaningful stored name, also the download name, e.g. CUST-0001_Kavita-Patel_Insurance_MP09AB4321_20261201-163110.pdf */
+  fileName: string
+  /** Name the file had on the uploader's device. */
+  originalFileName: string
+  size: number
+  uploadedAt: string
+  /** e.g. /api/customers/1/vehicles/3/insurance-copy; add ?inline=true to open in the browser */
+  url: string
+}

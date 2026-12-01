@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Badge, Button, Card, ErrorBanner, Spinner } from '../../components/ui'
 import { formatDate, formatDateTime } from '../../lib/format'
 import { VehicleInvoiceCard } from '../invoices/VehicleInvoiceCard'
 import { useDeleteVehicle, useVehicle } from './api'
+import { InsuranceCopyRow } from './InsuranceCopyRow'
 import { BATTERY_LABELS, CATEGORY_LABELS, formatRupees, SPEED_MODE_LABELS, STATUS_LABELS, validity, vehicleTitle } from './labels'
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -30,6 +31,8 @@ export function VehicleDetailPage() {
   const navigate = useNavigate()
   const { data: v, error, isPending } = useVehicle(customerId, vehicleId)
   const remove = useDeleteVehicle(customerId)
+  // Set by the scooter form when the scooter saved but its insurance copy didn't upload.
+  const notice = (useLocation().state as { notice?: string } | null)?.notice
 
   if (isPending) return <Spinner />
   if (error) {
@@ -80,6 +83,11 @@ export function VehicleDetailPage() {
       </div>
 
       <ErrorBanner error={remove.error} />
+      {notice && (
+        <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          {notice}
+        </div>
+      )}
 
       <VehicleInvoiceCard customerId={customerId} vehicleId={vehicleId} />
 
@@ -135,6 +143,7 @@ export function VehicleDetailPage() {
             <Detail label="Insurance">
               <Validity date={v.insuranceValidUntil} />
             </Detail>
+            <InsuranceCopyRow vehicle={v} />
           </dl>
         </Card>
         <Card title="Other">

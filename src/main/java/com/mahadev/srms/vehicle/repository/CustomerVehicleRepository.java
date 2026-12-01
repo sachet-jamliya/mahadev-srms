@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,6 +27,10 @@ public interface CustomerVehicleRepository extends JpaRepository<CustomerVehicle
     Optional<CustomerVehicle> findByIdAndCustomerId(Long id, Long customerId);
 
     long countByVehicleModelId(Long vehicleModelId);
+
+    /** Scooters of these customers that have an insurance copy, newest purchase first. */
+    @EntityGraph(attributePaths = "customer")
+    List<CustomerVehicle> findByCustomerIdInAndInsuranceCopyStoredNameIsNotNullOrderByPurchaseDateDescIdDesc(Collection<Long> customerIds);
 
     /** Rows of [model id, number of scooters]. */
     @Query("select v.vehicleModel.id, count(v) from CustomerVehicle v where v.vehicleModel is not null group by v.vehicleModel.id")

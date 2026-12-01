@@ -1,5 +1,6 @@
 package com.mahadev.srms.customer.service;
 
+import com.mahadev.srms.common.storage.StoredFileNames;
 import com.mahadev.srms.customer.dto.ActivityResponse;
 import com.mahadev.srms.customer.dto.AddressResponse;
 import com.mahadev.srms.customer.dto.CustomerResponse;
@@ -33,7 +34,8 @@ final class CustomerMapper {
 
     static DocumentResponse toResponse(CustomerDocument d) {
         String downloadUrl = "/api/customers/%d/documents/%d/download".formatted(d.getCustomer().getId(), d.getId());
-        return new DocumentResponse(d.getId(), d.getDocumentType(), d.getOriginalFileName(), d.getContentType(),
+        return new DocumentResponse(d.getId(), d.getDocumentType(),
+                StoredFileNames.fileNameOf(d.getStoredFileName()), d.getOriginalFileName(), d.getContentType(),
                 d.getFileSize(), d.getRemarks(), d.getUploadedBy(), d.getCreatedAt(), downloadUrl);
     }
 

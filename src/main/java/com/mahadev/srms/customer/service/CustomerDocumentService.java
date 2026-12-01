@@ -1,6 +1,8 @@
 package com.mahadev.srms.customer.service;
 
+import com.mahadev.srms.common.exception.BusinessRuleException;
 import com.mahadev.srms.common.exception.ResourceNotFoundException;
+import com.mahadev.srms.common.storage.StoredFileNames;
 import com.mahadev.srms.customer.dto.DocumentResponse;
 import com.mahadev.srms.customer.entity.ActivityType;
 import com.mahadev.srms.customer.entity.Customer;
@@ -16,7 +18,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -40,7 +47,11 @@ public class CustomerDocumentService {
     @Transactional
     public DocumentResponse upload(Long customerId, DocumentType type, MultipartFile file, String remarks, String uploadedBy) {
         Customer customer = customerService.getEntity(customerId);
-        String storedName = storage.store(file);
+        if (type.isKycImage()) {
+            requireImage(file);
+        }
+        String storedName = storage.store(file, StoredFileNames.customerFile(
+                customer.getCustomerCode(), customer.getFullName(), type.fileLabel(), Instant.now()));
         // If the database insert fails, remove the file that was just written.
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
@@ -56,14 +67,18 @@ public class CustomerDocumentService {
         document.setDocumentType(type);
         document.setOriginalFileName(safeFileName(file.getOriginalFilename()));
         document.setStoredFileName(storedName);
-        document.setContentType(file.getContentType());
+        // Some browsers send the non-standard "image/jpg"; store the standard type so downloads display correctly.
+        document.setContentType("image/jpg".equalsIgnoreCase(file.getContentType()) ? "image/jpeg" : file.getContentType());
         document.setFileSize(file.getSize());
         document.setRemarks(CustomerMapper.clean(remarks));
         document.setUploadedBy(CustomerMapper.clean(uploadedBy));
+        if (type.isKycImage()) {
+            replaceEarlier(customerId, type);
+        }
         document = documentRepository.save(document);
 
         activityService.record(customer, ActivityType.DOCUMENT_UPLOADED,
-                "Document uploaded: " + type, "DOCUMENT", document.getId());
+                "Document uploaded: " + type.displayName(), "DOCUMENT", document.getId());
         return CustomerMapper.toResponse(document);
     }
 
@@ -71,7 +86,7 @@ public class CustomerDocumentService {
     public DocumentFile download(Long customerId, Long documentId) {
         CustomerDocument document = load(customerId, documentId);
         return new DocumentFile(storage.load(document.getStoredFileName()),
-                document.getContentType(), document.getOriginalFileName());
+                document.getContentType(), StoredFileNames.fileNameOf(document.getStoredFileName()));
     }
 
     @Transactional
@@ -80,7 +95,7 @@ public class CustomerDocumentService {
         String storedName = document.getStoredFileName();
         documentRepository.delete(document);
         activityService.record(document.getCustomer(), ActivityType.DOCUMENT_DELETED,
-                "Document deleted: " + document.getDocumentType(), "DOCUMENT", documentId);
+                "Document deleted: " + document.getDocumentType().displayName(), "DOCUMENT", documentId);
         // Remove the file only once the database change is committed.
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
@@ -88,6 +103,40 @@ public class CustomerDocumentService {
                 storage.delete(storedName);
             }
         });
+    }
+
+    /** A customer keeps one Aadhaar front, one Aadhaar back and one PAN photo: drop the earlier one on replace. */
+    private void replaceEarlier(Long customerId, DocumentType type) {
+        for (CustomerDocument earlier : documentRepository.findByCustomerIdAndDocumentType(customerId, type)) {
+            String storedName = earlier.getStoredFileName();
+            documentRepository.delete(earlier);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    storage.delete(storedName);
+                }
+            });
+        }
+    }
+
+    /** JPEG or PNG only, checked by content as well as declared type, so a renamed PDF is rejected. */
+    private static void requireImage(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessRuleException("Choose an image file to upload");
+        }
+        String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
+        byte[] head;
+        try (InputStream in = file.getInputStream()) {
+            head = in.readNBytes(4);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not read the uploaded file", e);
+        }
+        boolean jpeg = head.length >= 3 && (head[0] & 0xFF) == 0xFF && (head[1] & 0xFF) == 0xD8 && (head[2] & 0xFF) == 0xFF;
+        boolean png = head.length == 4 && (head[0] & 0xFF) == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G';
+        boolean declaredImage = type.equals("image/jpeg") || type.equals("image/jpg") || type.equals("image/png");
+        if (!declaredImage || !(jpeg || png)) {
+            throw new BusinessRuleException("Aadhaar and PAN card photos must be JPEG, JPG or PNG images");
+        }
     }
 
     private CustomerDocument load(Long customerId, Long documentId) {
