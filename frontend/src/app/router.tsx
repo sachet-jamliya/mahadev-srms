@@ -8,6 +8,8 @@ import { CustomerListPage } from '../features/customers/CustomerListPage'
 import { VehicleDetailPage } from '../features/vehicles/VehicleDetailPage'
 import { VehicleFormPage } from '../features/vehicles/VehicleFormPage'
 import { VehicleListPage } from '../features/vehicles/VehicleListPage'
+import { InvoiceFormPage } from '../features/invoices/InvoiceFormPage'
+import { InvoiceListPage } from '../features/invoices/InvoiceListPage'
 import { ModelFormPage } from '../features/vehicle-models/ModelFormPage'
 import { ModelListPage } from '../features/vehicle-models/ModelListPage'
 
@@ -24,6 +26,8 @@ export const router = createBrowserRouter([
       { path: 'customers/:customerId/vehicles/new', element: <VehicleFormPage /> },
       { path: 'customers/:customerId/vehicles/:vehicleId', element: <VehicleDetailPage /> },
       { path: 'customers/:customerId/vehicles/:vehicleId/edit', element: <VehicleFormPage /> },
+      { path: 'customers/:customerId/vehicles/:vehicleId/invoice/new', element: <InvoiceFormPage /> },
+      { path: 'invoices', element: <InvoiceListPage /> },
       { path: 'vehicles', element: <VehicleListPage /> },
       { path: 'vehicles/models', element: <ModelListPage /> },
       { path: 'vehicles/models/new', element: <ModelFormPage /> },

@@ -212,11 +212,11 @@ class CustomerManagementIntegrationTest {
         mvc.perform(get("/api/vehicles").param("q", "scooter owner"))
                 .andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(get("/api/vehicles").param("q", "nexus iot"))
-                .andExpect(jsonPath("$.totalElements").value(1));
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(vehicleId), hasSize(1)));
         mvc.perform(get("/api/vehicles").param("q", "magnus"))
                 .andExpect(jsonPath("$.totalElements").value(0));
         mvc.perform(get("/api/vehicle-models/" + nexusIot))
-                .andExpect(jsonPath("$.scootersSold").value(1));
+                .andExpect(jsonPath("$.scootersSold").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
 
         mvc.perform(get("/api/customers/" + customerId + "/timeline"))
                 .andExpect(jsonPath("$.content[0].activityType").value("VEHICLE_UPDATED"));
@@ -284,6 +284,89 @@ class CustomerManagementIntegrationTest {
         String json = mvc.perform(get("/api/vehicle-models")).andReturn().getResponse().getContentAsString();
         java.util.List<Number> ids = JsonPath.read(json, "$[?(@.name == '" + name + "')].id");
         return ids.getFirst().longValue();
+    }
+
+    @Test
+    void issuesDownloadsAndCancelsInvoices() throws Exception {
+        long customerId = createCustomer("Invoice Buyer");
+        postJson("/api/customers/" + customerId + "/addresses", """
+                {"line1":"12 MG Road","city":"Indore","state":"Madhya Pradesh","pinCode":"452001"}""")
+                .andExpect(status().isCreated());
+        long vehicleId = id(postJson("/api/customers/" + customerId + "/vehicles", """
+                {"vehicleModelId":%d,"category":"RTO","color":"Lunar White","chassisNumber":"INV0000001",
+                 "motorNumber":"INVM000001","batteryType":"LFP","batteryCapacityKwh":3,"purchaseDate":"%s"}"""
+                .formatted(modelId("Ampere Nexus IoT"), LocalDate.now()))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String base = "/api/customers/" + customerId + "/vehicles/" + vehicleId + "/invoices";
+        String body = """
+                {"invoiceDate":"%s","exShowroomPrice":119900,"gstRate":5,"registrationCharges":1500,
+                 "insuranceAmount":5000,"discount":900,"paymentMode":"UPI"}""".formatted(LocalDate.now());
+
+        // The discount can't exceed the bill; nothing is issued (or numbered) when it does.
+        postJson(base, body.replace("\"discount\":900", "\"discount\":999999"))
+                .andExpect(status().isUnprocessableContent());
+
+        String issued = postJson(base, body)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.invoiceNumber").value(startsWith("MEV/")))
+                .andExpect(jsonPath("$.status").value("ISSUED"))
+                .andExpect(jsonPath("$.taxableValue").value(114190.48))
+                .andExpect(jsonPath("$.cgstAmount").value(2854.76))
+                .andExpect(jsonPath("$.sgstAmount").value(2854.76))
+                .andExpect(jsonPath("$.grandTotal").value(125500.00))
+                .andExpect(jsonPath("$.customerName").value("Invoice Buyer"))
+                .andExpect(jsonPath("$.billingAddress").value(startsWith("12 MG Road, Indore")))
+                .andExpect(jsonPath("$.chassisNumber").value("INV0000001"))
+                .andExpect(jsonPath("$.batteryDescription").value("LFP, 3 kWh"))
+                .andReturn().getResponse().getContentAsString();
+        long invoiceId = id(issued);
+        String number = JsonPath.read(issued, "$.invoiceNumber");
+
+        // One issued invoice per scooter.
+        postJson(base, body).andExpect(status().isConflict());
+
+        // The PDF downloads with the invoice number as file name.
+        byte[] pdf = mvc.perform(get("/api/invoices/" + invoiceId + "/pdf"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/pdf"))
+                .andExpect(header().string("Content-Disposition", startsWith("attachment")))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString(number.replace('/', '-') + ".pdf")))
+                .andReturn().getResponse().getContentAsByteArray();
+        org.junit.jupiter.api.Assertions.assertEquals("%PDF", new String(pdf, 0, 4));
+
+        // Editing the customer later doesn't change the issued invoice.
+        mvc.perform(put("/api/customers/" + customerId).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"fullName":"Renamed Buyer","primaryMobile":"%s","customerType":"INDIVIDUAL","customerSince":"%s"}"""
+                        .formatted(JsonPath.read(mvc.perform(get("/api/customers/" + customerId)).andReturn().getResponse()
+                                .getContentAsString(), "$.primaryMobile"), LocalDate.now())))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/invoices/" + invoiceId)).andExpect(jsonPath("$.customerName").value("Invoice Buyer"));
+
+        mvc.perform(get("/api/invoices").param("q", "INV00000"))
+                .andExpect(jsonPath("$.content[0].id").value(invoiceId));
+        mvc.perform(get("/api/invoices/by-customers").param("customerIds", customerId + ",999999"))
+                .andExpect(jsonPath("$['" + customerId + "'][0].invoiceNumber").value(number))
+                .andExpect(jsonPath("$['999999']").doesNotExist());
+        mvc.perform(get("/api/customers/" + customerId + "/timeline"))
+                .andExpect(jsonPath("$.content[1].activityType").value("INVOICE_GENERATED"));
+
+        // Cancelling frees the scooter for a new invoice with the next number.
+        postJson("/api/invoices/" + invoiceId + "/cancel", "{}").andExpect(status().isBadRequest());
+        postJson("/api/invoices/" + invoiceId + "/cancel", """
+                {"reason":"Wrong insurance amount"}""")
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+        postJson("/api/invoices/" + invoiceId + "/cancel", """
+                {"reason":"again"}""").andExpect(status().isUnprocessableContent());
+        mvc.perform(get("/api/invoices/" + invoiceId + "/pdf")).andExpect(status().isOk());
+        mvc.perform(get("/api/invoices/by-customers").param("customerIds", String.valueOf(customerId)))
+                .andExpect(jsonPath("$['" + customerId + "']").doesNotExist());
+        int sequence = Integer.parseInt(number.substring(number.lastIndexOf('/') + 1));
+        postJson(base, body.replace("5000", "4500"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.invoiceNumber").value(number.substring(0, number.lastIndexOf('/') + 1)
+                        + "%04d".formatted(sequence + 1)))
+                .andExpect(jsonPath("$.grandTotal").value(125000.00));
+        mvc.perform(get(base)).andExpect(jsonPath("$", hasSize(2)));
     }
 
     @Test

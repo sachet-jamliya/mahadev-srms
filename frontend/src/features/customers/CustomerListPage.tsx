@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Badge, Button, ErrorBanner, Input, Select } from '../../components/ui'
 import { formatDate, humanize } from '../../lib/format'
+import type { InvoiceLink } from '../invoices/types'
+import { useInvoicesByCustomers } from '../invoices/api'
+import { DownloadInvoiceLink } from '../invoices/DownloadInvoiceLink'
 import { useCustomers } from './api'
 import type { CustomerStatus, CustomerType } from './types'
 
@@ -35,6 +38,8 @@ export function CustomerListPage() {
   }
 
   const { data, isPending, isFetching, error } = useCustomers({ q, status, type, page, size: PAGE_SIZE })
+  // One request for the invoices of every customer on this page.
+  const invoices = useInvoicesByCustomers(data?.content.map((c) => c.id) ?? [])
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -87,19 +92,20 @@ export function CustomerListPage() {
                 <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="hidden px-4 py-3 md:table-cell">Since</th>
+                <th className="px-4 py-3">Invoice</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isPending && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
                     Loading customers…
                   </td>
                 </tr>
               )}
               {data?.content.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={7} className="px-4 py-12 text-center text-slate-500">
                     {q || status || type ? 'No customers match these filters.' : 'No customers yet. Add the first one.'}
                   </td>
                 </tr>
@@ -124,6 +130,9 @@ export function CustomerListPage() {
                     <Badge tone={c.status === 'ACTIVE' ? 'green' : 'slate'}>{humanize(c.status)}</Badge>
                   </td>
                   <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{formatDate(c.customerSince)}</td>
+                  <td className="whitespace-nowrap px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <InvoiceCell customerId={c.id} links={invoices.data?.[String(c.id)]} loading={invoices.isPending} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -146,6 +155,26 @@ export function CustomerListPage() {
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+/** Latest issued invoice to download; with several, a link to see them all. */
+function InvoiceCell({ customerId, links, loading }: { customerId: number; links?: InvoiceLink[]; loading: boolean }) {
+  if (loading) return <span className="text-xs text-slate-400">…</span>
+  if (!links?.length) return <span className="text-slate-400">—</span>
+  const [latest] = links
+  return (
+    <div className="flex items-center gap-2">
+      <DownloadInvoiceLink pdfUrl={latest.pdfUrl} label={links.length > 1 ? 'Latest' : 'Download'} />
+      <span className="hidden text-xs text-slate-500 xl:inline" title={latest.modelName}>
+        {latest.invoiceNumber}
+      </span>
+      {links.length > 1 && (
+        <Link to={`/invoices?customerId=${customerId}`} className="text-xs text-brand-700 hover:underline">
+          All {links.length}
+        </Link>
+      )}
     </div>
   )
 }

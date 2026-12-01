@@ -41,6 +41,8 @@ export function useCustomer(id: number) {
   return useQuery({
     queryKey: customerKeys.detail(id),
     queryFn: () => api.get<Customer>(`/customers/${id}`),
+    // 0 / NaN means "no customer" (e.g. an optional filter), so don't request it.
+    enabled: id > 0,
   })
 }
 

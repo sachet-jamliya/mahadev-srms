@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Badge, Button, Card, ErrorBanner, Spinner } from '../../components/ui'
 import { formatDate, formatDateTime } from '../../lib/format'
+import { VehicleInvoiceCard } from '../invoices/VehicleInvoiceCard'
 import { useDeleteVehicle, useVehicle } from './api'
 import { BATTERY_LABELS, CATEGORY_LABELS, formatRupees, SPEED_MODE_LABELS, STATUS_LABELS, validity, vehicleTitle } from './labels'
 
@@ -79,6 +80,8 @@ export function VehicleDetailPage() {
       </div>
 
       <ErrorBanner error={remove.error} />
+
+      <VehicleInvoiceCard customerId={customerId} vehicleId={vehicleId} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Scooter">

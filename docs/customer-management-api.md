@@ -113,10 +113,36 @@ Body fields (required in **bold**):
 Chassis, motor, battery and registration numbers are stored upper-case without spaces or hyphens and must be unique
 across all customers (409 otherwise). Responses add `vehicleModelId` and `modelName` (the model's name when the scooter was sold, e.g. "Ampere Nexus IoT") and an `owner` summary (`id`, `customerCode`, `fullName`, `primaryMobile`).
 
+## Invoices
+
+One tax invoice per scooter sale. Customer and vehicle details are copied into the invoice when it is issued, so
+editing the customer or scooter later never changes an issued invoice. Invoices are cancelled, never deleted;
+cancelling frees the scooter for a new invoice.
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/customers/{id}/vehicles/{vehicleId}/invoices` | Issue the invoice (409 if the scooter already has an issued one) |
+| GET | `/api/customers/{id}/vehicles/{vehicleId}/invoices` | The scooter's invoices, newest first, cancelled included |
+| GET | `/api/customers/{id}/invoices` | The customer's invoices |
+| GET | `/api/invoices?q=&status=&customerId=&from=&to=&page=&size=` | All invoices; `q` matches number, customer name/code/mobile, model, chassis or registration |
+| GET | `/api/invoices/by-customers?customerIds=1,2,3` | Issued invoices per customer (for the customer list's download column) |
+| GET | `/api/invoices/{invoiceId}` | One invoice |
+| GET | `/api/invoices/{invoiceId}/pdf?inline=` | The PDF; downloads as `MEV-2026-27-0001.pdf`, or opens in the browser with `inline=true` |
+| POST | `/api/invoices/{invoiceId}/cancel` | `{"reason": "..."}` (required) |
+
+Issue body: **`invoiceDate`**, **`exShowroomPrice`** (includes GST), **`gstRate`** (5 for electric scooters),
+`registrationCharges`, `insuranceAmount`, `accessoriesAmount`, `discount`, `paymentMode`, `remarks`.
+
+- Numbers look like `MEV/2026-27/0001` and restart at 0001 every financial year (April–March).
+- Taxable value = ex-showroom ÷ (1 + rate/100); the GST in the price is split equally into CGST and SGST
+  (intra-state sale). Grand total = ex-showroom + registration + insurance + accessories − discount.
+- The PDF carries the showroom header (`srms.showroom.*` below), bill-to with S/O / W/O, vehicle details with HSN 8711 60,
+  the price breakdown, amount in words, warranty dates and signature lines. Cancelled invoices print a CANCELLED watermark.
+
 ## Timeline
 
 Every change above writes a timeline entry automatically (registered, profile updated, status changed,
-address added/updated/removed, document uploaded/deleted, note added, vehicle added/updated/removed).
+address added/updated/removed, document uploaded/deleted, note added, vehicle added/updated/removed, invoice issued/cancelled).
 
 ## Configuration
 
@@ -126,3 +152,6 @@ address added/updated/removed, document uploaded/deleted, note added, vehicle ad
 | `DB_USERNAME` / `DB_PASSWORD` | `root` / empty |
 | `JPA_DDL_AUTO` | `update` (tables are created automatically in development) |
 | `SRMS_DOCUMENTS_DIR` | `./data/customer-documents` |
+| `SHOWROOM_NAME` | `Mahadev Electrical Vehicles` (printed on invoices) |
+| `SHOWROOM_ADDRESS`, `SHOWROOM_PHONE`, `SHOWROOM_EMAIL`, `SHOWROOM_GSTIN` | not set: fill in before issuing real invoices |
+| `SHOWROOM_STATE` / `SHOWROOM_STATE_CODE` | `Madhya Pradesh` / `23` |

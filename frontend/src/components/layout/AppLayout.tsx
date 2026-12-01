@@ -9,6 +9,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: '/customers', label: 'Customers', ready: true },
   { to: '/vehicles', label: 'Vehicles', ready: true },
+  { to: '/invoices', label: 'Invoices', ready: true },
   { to: '/sales', label: 'Sales', ready: false },
   { to: '/service', label: 'Service', ready: false },
 ]
