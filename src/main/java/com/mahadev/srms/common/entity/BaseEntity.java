@@ -13,6 +13,10 @@ import java.time.Instant;
 
 /**
  * Common identity and audit columns shared by every table.
+ * <p>
+ * Enum fields in entities are mapped with {@code @JdbcTypeCode(SqlTypes.VARCHAR)}: by default Hibernate creates a
+ * MySQL {@code ENUM(...)} column, and {@code ddl-auto=update} never adds new constants to it, so saving a new value
+ * would fail with "Data truncated".
  */
 @Getter
 @MappedSuperclass

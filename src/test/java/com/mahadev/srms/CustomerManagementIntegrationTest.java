@@ -40,17 +40,25 @@ class CustomerManagementIntegrationTest {
         String mobile = nextMobile();
         String created = postJson("/api/customers", """
                 {"fullName":"Rahul Sharma","primaryMobile":"%s","email":"Rahul@Gmail.com",
+                 "relationType":"FATHER","relativeName":" Suresh Sharma ",
                  "address":{"line1":"12 MG Road","city":"Indore","state":"Madhya Pradesh","pinCode":"452001"}}
                 """.formatted(mobile))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", startsWith("/api/customers/")))
                 .andExpect(jsonPath("$.customerCode").value(startsWith("CUST-")))
                 .andExpect(jsonPath("$.email").value("rahul@gmail.com"))
+                .andExpect(jsonPath("$.relationType").value("FATHER"))
+                .andExpect(jsonPath("$.relativeName").value("Suresh Sharma"))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.primaryAddress.city").value("Indore"))
                 .andExpect(jsonPath("$.primaryAddress.primary").value(true))
                 .andReturn().getResponse().getContentAsString();
         long id = id(created);
+
+        // A father's/husband's name needs the relation.
+        postJson("/api/customers", """
+                {"fullName":"No Relation","primaryMobile":"%s","relativeName":"Someone"}""".formatted(nextMobile()))
+                .andExpect(status().isUnprocessableContent());
 
         // Duplicate mobile is rejected.
         postJson("/api/customers", """
@@ -136,6 +144,146 @@ class CustomerManagementIntegrationTest {
         mvc.perform(get(base + "/timeline").param("size", "100"))
                 .andExpect(jsonPath("$.content[0].activityType").value("NOTE_ADDED"))
                 .andExpect(jsonPath("$.content[-1].activityType").value("CUSTOMER_REGISTERED"));
+    }
+
+    @Test
+    void managesPurchasedScooters() throws Exception {
+        long customerId = createCustomer("Scooter Owner");
+        String base = "/api/customers/" + customerId + "/vehicles";
+        String today = LocalDate.now().toString();
+        long nexusIot = modelId("Ampere Nexus IoT");
+        String scooter = """
+                {"vehicleModelId":%d,"color":"Zanskar Aqua","category":"RTO","speedModes":["POWER","ECONOMY","CITY"],
+                 "chassisNumber":"md9 nx-100001","motorNumber":"MTR100001","registrationNumber":"mp 09 ab 1234",
+                 "batteryNumber":"BAT100001","batteryType":"LFP","batteryCapacityKwh":3.0,"batteryVoltage":51,
+                 "motorPowerWatts":4000,"rangeKm":136,"topSpeedKmph":93,
+                 "purchaseDate":"%s","exShowroomPrice":119900,"batteryWarrantyUntil":"2031-12-01"}""".formatted(nexusIot, today);
+
+        // Identity numbers are stored upper-case without spaces or hyphens.
+        long vehicleId = id(postJson(base, scooter)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.chassisNumber").value("MD9NX100001"))
+                .andExpect(jsonPath("$.registrationNumber").value("MP09AB1234"))
+                .andExpect(jsonPath("$.owner.id").value(customerId))
+                .andExpect(jsonPath("$.modelName").value("Ampere Nexus IoT"))
+                .andExpect(jsonPath("$.speedModes[0]").value("ECONOMY"))
+                .andExpect(jsonPath("$.speedModes", hasSize(3)))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andReturn().getResponse().getContentAsString());
+
+        // The same chassis cannot be sold twice, even to someone else.
+        long other = createCustomer("Someone Else");
+        postJson("/api/customers/" + other + "/vehicles", scooter.replace("MTR100001", "MTR100002")
+                .replace("mp 09 ab 1234", "MP09AB9999").replace("BAT100001", "BAT100002"))
+                .andExpect(status().isConflict());
+
+        // Required fields and formats are validated.
+        postJson(base, """
+                {"chassisNumber":"x","registrationNumber":"12345"}""")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.vehicleModelId").exists())
+                .andExpect(jsonPath("$.errors.category").exists())
+                .andExpect(jsonPath("$.errors.chassisNumber").exists())
+                .andExpect(jsonPath("$.errors.registrationNumber").exists())
+                .andExpect(jsonPath("$.errors.purchaseDate").exists());
+
+        // Delivery before purchase is a business-rule error.
+        mvc.perform(put(base + "/" + vehicleId).contentType(MediaType.APPLICATION_JSON)
+                        .content(scooter.replace("\"purchaseDate\"", "\"deliveryDate\":\"2020-01-01\",\"purchaseDate\"")))
+                .andExpect(status().isUnprocessableContent());
+
+        // A Non-RTO scooter cannot have a registration number.
+        mvc.perform(put(base + "/" + vehicleId).contentType(MediaType.APPLICATION_JSON)
+                        .content(scooter.replace("\"RTO\"", "\"NON_RTO\"")))
+                .andExpect(status().isUnprocessableContent());
+
+        mvc.perform(put(base + "/" + vehicleId).contentType(MediaType.APPLICATION_JSON)
+                        .content(scooter.replace("Zanskar Aqua", "Red")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.color").value("Red"));
+
+        mvc.perform(get(base)).andExpect(jsonPath("$", hasSize(1)));
+        mvc.perform(get("/api/customers/" + other + "/vehicles/" + vehicleId)).andExpect(status().isNotFound());
+
+        // Global lookup by registration (any spacing) or owner name.
+        mvc.perform(get("/api/vehicles").param("q", "MP09 AB"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].owner.fullName").value("Scooter Owner"));
+        mvc.perform(get("/api/vehicles").param("q", "scooter owner"))
+                .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/vehicles").param("q", "nexus iot"))
+                .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/vehicles").param("q", "magnus"))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/api/vehicle-models/" + nexusIot))
+                .andExpect(jsonPath("$.scootersSold").value(1));
+
+        mvc.perform(get("/api/customers/" + customerId + "/timeline"))
+                .andExpect(jsonPath("$.content[0].activityType").value("VEHICLE_UPDATED"));
+
+        mvc.perform(delete(base + "/" + vehicleId)).andExpect(status().isNoContent());
+        mvc.perform(get(base)).andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void onboardsVehicleModels() throws Exception {
+        // The six starting models are onboarded on first run.
+        mvc.perform(get("/api/vehicle-models"))
+                .andExpect(jsonPath("$[?(@.name == 'Reo')].category").value("NON_RTO"))
+                .andExpect(jsonPath("$[?(@.name == 'Ampere Nexus IoT')].colours[0]").value("Zanskar Aqua"));
+
+        String body = """
+                {"name":"  Test   Model X ","category":"RTO","colours":["Red"," red ","Blue",""],
+                 "speedModes":["POWER","ECONOMY"],"batteryType":"LFP","batteryCapacityKwh":3.0,"rangeKm":120,
+                 "exShowroomPrice":99000,"vehicleWarrantyMonths":36,"batteryWarrantyMonths":60}""";
+        long id = id(postJson("/api/vehicle-models", body)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Test Model X"))
+                .andExpect(jsonPath("$.colours", hasSize(2)))
+                .andExpect(jsonPath("$.speedModes[0]").value("ECONOMY"))
+                .andExpect(jsonPath("$.active").value(true))
+                .andReturn().getResponse().getContentAsString());
+
+        postJson("/api/vehicle-models", body.replace("Test   Model X", "test model x"))
+                .andExpect(status().isConflict());
+        postJson("/api/vehicle-models", "{}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.name").exists())
+                .andExpect(jsonPath("$.errors.category").exists());
+
+        // A scooter sold earlier keeps its model name when the model is renamed.
+        long customerId = createCustomer("Model Buyer");
+        String scooter = """
+                {"vehicleModelId":%d,"category":"RTO","chassisNumber":"TMX000001","motorNumber":"TMXM000001",
+                 "purchaseDate":"%s"}""".formatted(id, LocalDate.now());
+        long vehicleId = id(postJson("/api/customers/" + customerId + "/vehicles", scooter)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.modelName").value("Test Model X"))
+                .andReturn().getResponse().getContentAsString());
+        mvc.perform(put("/api/vehicle-models/" + id).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("Test   Model X", "Test Model X2")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/customers/" + customerId + "/vehicles/" + vehicleId))
+                .andExpect(jsonPath("$.modelName").value("Test Model X"));
+
+        // Inactive models are hidden from new sales but existing scooters can still be edited.
+        mvc.perform(patch("/api/vehicle-models/" + id + "/status").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":false}"))
+                .andExpect(jsonPath("$.active").value(false));
+        mvc.perform(get("/api/vehicle-models").param("activeOnly", "true"))
+                .andExpect(jsonPath("$[?(@.name == 'Test Model X2')]", hasSize(0)));
+        postJson("/api/customers/" + customerId + "/vehicles", scooter.replace("TMX000001", "TMX000002")
+                .replace("TMXM000001", "TMXM000002"))
+                .andExpect(status().isUnprocessableContent());
+        mvc.perform(put("/api/customers/" + customerId + "/vehicles/" + vehicleId).contentType(MediaType.APPLICATION_JSON)
+                        .content(scooter.replace("\"RTO\",", "\"RTO\",\"color\":\"Blue\",")))
+                .andExpect(status().isOk());
+    }
+
+    private long modelId(String name) throws Exception {
+        String json = mvc.perform(get("/api/vehicle-models")).andReturn().getResponse().getContentAsString();
+        java.util.List<Number> ids = JsonPath.read(json, "$[?(@.name == '" + name + "')].id");
+        return ids.getFirst().longValue();
     }
 
     @Test

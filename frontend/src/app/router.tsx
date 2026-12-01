@@ -5,6 +5,11 @@ import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { CustomerDetailPage } from '../features/customers/CustomerDetailPage'
 import { CustomerFormPage } from '../features/customers/CustomerFormPage'
 import { CustomerListPage } from '../features/customers/CustomerListPage'
+import { VehicleDetailPage } from '../features/vehicles/VehicleDetailPage'
+import { VehicleFormPage } from '../features/vehicles/VehicleFormPage'
+import { VehicleListPage } from '../features/vehicles/VehicleListPage'
+import { ModelFormPage } from '../features/vehicle-models/ModelFormPage'
+import { ModelListPage } from '../features/vehicle-models/ModelListPage'
 
 export const router = createBrowserRouter([
   {
@@ -16,7 +21,13 @@ export const router = createBrowserRouter([
       { path: 'customers/new', element: <CustomerFormPage /> },
       { path: 'customers/:customerId', element: <CustomerDetailPage /> },
       { path: 'customers/:customerId/edit', element: <CustomerFormPage /> },
-      { path: 'vehicles', element: <PlaceholderPage title="Vehicles" description="Vehicle stock will be added later." /> },
+      { path: 'customers/:customerId/vehicles/new', element: <VehicleFormPage /> },
+      { path: 'customers/:customerId/vehicles/:vehicleId', element: <VehicleDetailPage /> },
+      { path: 'customers/:customerId/vehicles/:vehicleId/edit', element: <VehicleFormPage /> },
+      { path: 'vehicles', element: <VehicleListPage /> },
+      { path: 'vehicles/models', element: <ModelListPage /> },
+      { path: 'vehicles/models/new', element: <ModelFormPage /> },
+      { path: 'vehicles/models/:modelId/edit', element: <ModelFormPage /> },
       { path: 'sales', element: <PlaceholderPage title="Sales" description="Sales will be added later." /> },
       { path: 'service', element: <PlaceholderPage title="Service" description="Service management will be added later." /> },
       { path: '*', element: <NotFoundPage /> },

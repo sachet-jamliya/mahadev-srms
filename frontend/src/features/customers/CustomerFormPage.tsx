@@ -6,12 +6,14 @@ import { blankToNull } from '../../lib/format'
 import { AddressFields } from './AddressFields'
 import { EMPTY_ADDRESS, type AddressForm } from './addressForm'
 import { useCreateCustomer, useCustomer, useUpdateCustomer } from './api'
-import type { Customer, CustomerProfileInput, CustomerType } from './types'
+import { RELATION_LABELS, type Customer, type CustomerProfileInput, type CustomerType, type RelationType } from './types'
 
 interface ProfileForm {
   fullName: string
   primaryMobile: string
   alternateMobile: string
+  relationType: RelationType
+  relativeName: string
   email: string
   dateOfBirth: string
   customerType: CustomerType
@@ -27,6 +29,8 @@ function toForm(c?: Customer): ProfileForm {
     fullName: c?.fullName ?? '',
     primaryMobile: c?.primaryMobile ?? '',
     alternateMobile: c?.alternateMobile ?? '',
+    relationType: c?.relationType ?? 'FATHER',
+    relativeName: c?.relativeName ?? '',
     email: c?.email ?? '',
     dateOfBirth: c?.dateOfBirth ?? '',
     customerType: c?.customerType ?? 'INDIVIDUAL',
@@ -42,6 +46,8 @@ function toInput(f: ProfileForm): CustomerProfileInput {
     fullName: f.fullName.trim(),
     primaryMobile: f.primaryMobile.trim(),
     alternateMobile: blankToNull(f.alternateMobile),
+    relationType: blankToNull(f.relativeName) ? f.relationType : null,
+    relativeName: blankToNull(f.relativeName),
     email: blankToNull(f.email),
     dateOfBirth: blankToNull(f.dateOfBirth),
     customerType: f.customerType,
@@ -123,6 +129,18 @@ function CustomerForm({ customer }: { customer?: Customer }) {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Full name" required error={errors.fullName} className="sm:col-span-2">
             <Input value={form.fullName} onChange={set('fullName')} autoFocus aria-invalid={!!errors.fullName} />
+          </Field>
+          <Field label="Relation" error={errors.relationType} hint={RELATION_LABELS[form.relationType].short}>
+            <Select value={form.relationType} onChange={set('relationType')}>
+              {Object.entries(RELATION_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label.option}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label={RELATION_LABELS[form.relationType].name} error={errors.relativeName}>
+            <Input value={form.relativeName} onChange={set('relativeName')} aria-invalid={!!errors.relativeName} />
           </Field>
           <Field label="Primary mobile" required error={errors.primaryMobile} hint="10 digits, starting with 6–9">
             <Input value={form.primaryMobile} onChange={set('primaryMobile')} inputMode="tel" maxLength={10} aria-invalid={!!errors.primaryMobile} />

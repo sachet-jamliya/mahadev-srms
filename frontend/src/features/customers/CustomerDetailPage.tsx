@@ -16,7 +16,8 @@ import {
   useSaveAddress,
   useTimeline,
 } from './api'
-import type { Address, Customer } from './types'
+import { RELATION_LABELS, type Address, type Customer } from './types'
+import { CustomerVehiclesCard } from '../vehicles/CustomerVehiclesCard'
 
 export function CustomerDetailPage() {
   const id = Number(useParams().customerId)
@@ -38,6 +39,7 @@ export function CustomerDetailPage() {
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           <ProfileCard customer={customer} />
+          <CustomerVehiclesCard customerId={id} canAdd={customer.status === 'ACTIVE'} />
           <AddressesCard customerId={id} />
           <NotesCard customerId={id} />
         </div>
@@ -114,6 +116,7 @@ function ProfileCard({ customer: c }: { customer: Customer }) {
   return (
     <Card title="Profile">
       <dl className="grid gap-4 sm:grid-cols-3">
+        {c.relationType && <Detail label={RELATION_LABELS[c.relationType].name}>{c.relativeName}</Detail>}
         <Detail label="Primary mobile">{c.primaryMobile}</Detail>
         <Detail label="Alternate mobile">{c.alternateMobile}</Detail>
         <Detail label="Email">{c.email}</Detail>

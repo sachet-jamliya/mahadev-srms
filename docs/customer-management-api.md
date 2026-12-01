@@ -7,7 +7,7 @@ Base URL: `http://localhost:8080`. All bodies are JSON unless noted. Errors use 
 |---|---|
 | 400 | Validation failed (see `errors`) |
 | 404 | Customer / record not found (or it belongs to another customer) |
-| 409 | Duplicate value, e.g. mobile number already used |
+| 409 | Duplicate value, e.g. mobile or chassis number already used |
 | 422 | Business rule broken, e.g. a business customer without a business name, or an unsupported file type |
 
 ## Customers
@@ -28,11 +28,14 @@ POST /api/customers
   "fullName": "Rahul Sharma",
   "primaryMobile": "9876543210",
   "alternateMobile": "9876500000",
+  "relationType": "FATHER",
+  "relativeName": "Suresh Sharma",
   "email": "rahul@gmail.com",
   "customerType": "INDIVIDUAL",
   "address": { "line1": "12 MG Road", "city": "Indore", "state": "Madhya Pradesh", "pinCode": "452001" }
 }
 ```
+`relationType` is `FATHER` (S/O, D/O) or `HUSBAND` (W/O) and is required whenever `relativeName` is given.
 Business customers (`"customerType":"BUSINESS"`) need `businessName`; `gstin` is optional (15 chars, upper case).
 
 ## Addresses
@@ -64,10 +67,56 @@ Only PDF, JPG and PNG up to 5 MB. `documentType`: `AADHAAR`, `PAN`, `DRIVING_LIC
 | GET / POST | `/api/customers/{id}/notes` (`{"content":"...","createdBy":"..."}`) |
 | DELETE | `/api/customers/{id}/notes/{noteId}` |
 
+## Vehicle models (onboarding)
+
+Each model the showroom sells is onboarded once. When a customer's scooter is added, the UI pre-fills its specs,
+price, colours and warranty end dates from the chosen model; staff then fill in the scooter's own numbers.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/vehicle-models?activeOnly=` | All models (A–Z), or only those still sold. Each has `scootersSold`. |
+| POST | `/api/vehicle-models` | Onboard a model |
+| GET / PUT | `/api/vehicle-models/{modelId}` | Read or fully replace a model |
+| PATCH | `/api/vehicle-models/{modelId}/status` | `{"active": false}` hides it from new sales. Models are never deleted. |
+
+Body: **`name`** (unique, case-insensitive), **`category`** (`RTO` / `NON_RTO`), `colours` (list of names),
+`speedModes` (any of `ECONOMY`, `CITY`, `POWER`), `batteryType`, `batteryCapacityKwh`, `batteryVoltage`,
+`motorPowerWatts`, `rangeKm`, `topSpeedKmph`, `exShowroomPrice`, `vehicleWarrantyMonths`, `batteryWarrantyMonths`, `remarks`.
+
+The six starting models (Ampere Nexus Non-IoT / IoT, Magnus G Max Non-IoT / IoT, Magnus Neo, Reo) are onboarded
+automatically on first start with their colours; fill in their specs, price and warranty from the dealer price list.
+Editing a model never changes scooters already sold: each sold scooter keeps its own copy.
+
+## Purchased vehicles (electric scooters)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/customers/{id}/vehicles` | The customer's scooters, newest purchase first |
+| POST | `/api/customers/{id}/vehicles` | Add a scooter (customer must be ACTIVE) |
+| GET | `/api/customers/{id}/vehicles/{vehicleId}` | One scooter |
+| PUT | `/api/customers/{id}/vehicles/{vehicleId}` | Full replace of the scooter's details |
+| DELETE | `/api/customers/{id}/vehicles/{vehicleId}` | Remove a scooter entered by mistake |
+| GET | `/api/vehicles?q=&status=&page=&size=` | Search all customers' scooters by chassis, motor, battery or registration number, model, or owner name/mobile/code |
+
+Body fields (required in **bold**):
+
+- Scooter: **`vehicleModelId`** (an active onboarded model; an inactive one is allowed only if the scooter already has it),
+  **`category`** (`RTO` / `NON_RTO`), `color` (usually one of the model's colours, or any text),
+  `manufactureYear`, `speedModes` (any of `ECONOMY`, `CITY`, `POWER`)
+- Identity: **`chassisNumber`**, **`motorNumber`**, `registrationNumber` (e.g. `MP09AB1234`, or `22BH1234AA`; not allowed for `NON_RTO`), `keyNumber`
+- Battery and drive: `batteryNumber`, `batteryType` (`LITHIUM_ION` / `LFP` / `LEAD_ACID` / `OTHER`), `batteryCapacityKwh`,
+  `batteryVoltage`, `chargerNumber`, `motorPowerWatts`, `rangeKm`, `topSpeedKmph`
+- Purchase: **`purchaseDate`**, `deliveryDate` (not before purchase), `invoiceNumber`, `exShowroomPrice`, `onRoadPrice`
+- Warranty and insurance: `vehicleWarrantyUntil`, `batteryWarrantyUntil`, `insuranceProvider`, `insurancePolicyNumber`, `insuranceValidUntil`
+- `status` (`ACTIVE` / `TRANSFERRED` / `SCRAPPED`, default `ACTIVE`), `remarks`
+
+Chassis, motor, battery and registration numbers are stored upper-case without spaces or hyphens and must be unique
+across all customers (409 otherwise). Responses add `vehicleModelId` and `modelName` (the model's name when the scooter was sold, e.g. "Ampere Nexus IoT") and an `owner` summary (`id`, `customerCode`, `fullName`, `primaryMobile`).
+
 ## Timeline
 
 Every change above writes a timeline entry automatically (registered, profile updated, status changed,
-address added/updated/removed, document uploaded/deleted, note added).
+address added/updated/removed, document uploaded/deleted, note added, vehicle added/updated/removed).
 
 ## Configuration
 

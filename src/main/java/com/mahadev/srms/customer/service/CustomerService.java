@@ -13,6 +13,7 @@ import com.mahadev.srms.customer.entity.Customer;
 import com.mahadev.srms.customer.entity.CustomerAddress;
 import com.mahadev.srms.customer.entity.CustomerStatus;
 import com.mahadev.srms.customer.entity.CustomerType;
+import com.mahadev.srms.customer.entity.RelationType;
 import com.mahadev.srms.customer.repository.CustomerAddressRepository;
 import com.mahadev.srms.customer.repository.CustomerRepository;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +51,7 @@ public class CustomerService {
         customer.setFullName(request.fullName().trim());
         customer.setPrimaryMobile(mobile);
         customer.setAlternateMobile(CustomerMapper.clean(request.alternateMobile()));
+        setRelative(customer, request.relationType(), request.relativeName());
         customer.setEmail(normalizeEmail(request.email()));
         customer.setDateOfBirth(request.dateOfBirth());
         customer.setCustomerType(request.customerType() == null ? CustomerType.INDIVIDUAL : request.customerType());
@@ -125,6 +127,7 @@ public class CustomerService {
         customer.setFullName(request.fullName().trim());
         customer.setPrimaryMobile(mobile);
         customer.setAlternateMobile(CustomerMapper.clean(request.alternateMobile()));
+        setRelative(customer, request.relationType(), request.relativeName());
         customer.setEmail(normalizeEmail(request.email()));
         customer.setDateOfBirth(request.dateOfBirth());
         customer.setCustomerType(request.customerType());
@@ -154,6 +157,16 @@ public class CustomerService {
     @Transactional(readOnly = true)
     public Customer getEntity(Long id) {
         return customerRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Customer", id));
+    }
+
+    /** The relation is kept only together with a name; a name without a relation is rejected. */
+    private static void setRelative(Customer customer, RelationType type, String name) {
+        String cleaned = CustomerMapper.clean(name);
+        if (cleaned != null && type == null) {
+            throw new BusinessRuleException("relationType (FATHER or HUSBAND) is required when relativeName is given");
+        }
+        customer.setRelativeName(cleaned);
+        customer.setRelationType(cleaned == null ? null : type);
     }
 
     private static void validateBusinessFields(Customer customer) {

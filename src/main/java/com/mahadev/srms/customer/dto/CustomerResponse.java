@@ -2,6 +2,7 @@ package com.mahadev.srms.customer.dto;
 
 import com.mahadev.srms.customer.entity.CustomerStatus;
 import com.mahadev.srms.customer.entity.CustomerType;
+import com.mahadev.srms.customer.entity.RelationType;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -12,6 +13,8 @@ public record CustomerResponse(
         String fullName,
         String primaryMobile,
         String alternateMobile,
+        RelationType relationType,
+        String relativeName,
         String email,
         LocalDate dateOfBirth,
         CustomerType customerType,

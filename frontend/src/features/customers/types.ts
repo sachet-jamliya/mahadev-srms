@@ -2,6 +2,13 @@
 
 export type CustomerType = 'INDIVIDUAL' | 'BUSINESS'
 export type CustomerStatus = 'ACTIVE' | 'INACTIVE'
+export type RelationType = 'FATHER' | 'HUSBAND'
+
+export const RELATION_LABELS: Record<RelationType, { option: string; name: string; short: string }> = {
+  FATHER: { option: 'Father', name: "Father's name", short: 'S/O, D/O' },
+  HUSBAND: { option: 'Husband', name: "Husband's name", short: 'W/O' },
+}
+
 export type AddressType = 'HOME' | 'OFFICE' | 'BILLING' | 'SHIPPING' | 'OTHER'
 
 export const ADDRESS_TYPES: AddressType[] = ['HOME', 'OFFICE', 'BILLING', 'SHIPPING', 'OTHER']
@@ -35,6 +42,8 @@ export interface Customer {
   fullName: string
   primaryMobile: string
   alternateMobile: string | null
+  relationType: RelationType | null
+  relativeName: string | null
   email: string | null
   dateOfBirth: string | null
   customerType: CustomerType
@@ -51,6 +60,8 @@ export interface CustomerProfileInput {
   fullName: string
   primaryMobile: string
   alternateMobile: string | null
+  relationType: RelationType | null
+  relativeName: string | null
   email: string | null
   dateOfBirth: string | null
   customerType: CustomerType

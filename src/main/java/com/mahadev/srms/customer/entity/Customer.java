@@ -8,6 +8,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
@@ -37,12 +39,22 @@ public class Customer extends BaseEntity {
     @Column(length = 15)
     private String alternateMobile;
 
+    /** Father's or husband's name, as printed on Indian ID and RTO forms (S/O, D/O, W/O). */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = 10)
+    private RelationType relationType;
+
+    @Column(length = 150)
+    private String relativeName;
+
     @Column(length = 150)
     private String email;
 
     private LocalDate dateOfBirth;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
     private CustomerType customerType = CustomerType.INDIVIDUAL;
 
@@ -54,6 +66,7 @@ public class Customer extends BaseEntity {
     private String gstin;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
     private CustomerStatus status = CustomerStatus.ACTIVE;
 

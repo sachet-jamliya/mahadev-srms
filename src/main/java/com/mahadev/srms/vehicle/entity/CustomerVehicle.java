@@ -1,0 +1,132 @@
+package com.mahadev.srms.vehicle.entity;
+
+import com.mahadev.srms.common.entity.BaseEntity;
+import com.mahadev.srms.customer.entity.Customer;
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.EnumSet;
+import java.util.Set;
+
+/** An electric scooter bought by a customer, with its identity, battery, warranty and insurance details. */
+@Entity
+@Table(name = "customer_vehicles", indexes = @Index(name = "idx_customer_vehicles_customer", columnList = "customer_id"))
+@Getter
+@Setter
+@NoArgsConstructor
+public class CustomerVehicle extends BaseEntity {
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "customer_id", nullable = false)
+    private Customer customer;
+
+    // Model. The scooter keeps the model's name and specs as they were when sold; see VehicleModel.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "vehicle_model_id")
+    private VehicleModel vehicleModel;
+
+    @Column(name = "model", nullable = false, length = 100)
+    private String modelName;
+
+    /** Usually one of the model's colours, but any colour may be typed. */
+    @Column(length = 50)
+    private String color;
+
+    private Integer manufactureYear;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(nullable = false, length = 10)
+    private VehicleCategory category = VehicleCategory.RTO;
+
+    @Convert(converter = SpeedModesConverter.class)
+    @Column(length = 40)
+    private Set<SpeedMode> speedModes = EnumSet.noneOf(SpeedMode.class);
+
+    // Identity numbers
+    @Column(nullable = false, unique = true, length = 30)
+    private String chassisNumber;
+
+    @Column(nullable = false, unique = true, length = 30)
+    private String motorNumber;
+
+    @Column(unique = true, length = 20)
+    private String registrationNumber;
+
+    @Column(length = 30)
+    private String keyNumber;
+
+    // Battery and drive
+    @Column(unique = true, length = 40)
+    private String batteryNumber;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = 20)
+    private BatteryType batteryType;
+
+    @Column(precision = 5, scale = 2)
+    private BigDecimal batteryCapacityKwh;
+
+    private Integer batteryVoltage;
+
+    @Column(length = 40)
+    private String chargerNumber;
+
+    private Integer motorPowerWatts;
+
+    private Integer rangeKm;
+
+    private Integer topSpeedKmph;
+
+    // Purchase
+    @Column(nullable = false)
+    private LocalDate purchaseDate;
+
+    private LocalDate deliveryDate;
+
+    @Column(length = 50)
+    private String invoiceNumber;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal exShowroomPrice;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal onRoadPrice;
+
+    // Warranty and insurance
+    private LocalDate vehicleWarrantyUntil;
+
+    private LocalDate batteryWarrantyUntil;
+
+    @Column(length = 100)
+    private String insuranceProvider;
+
+    @Column(length = 50)
+    private String insurancePolicyNumber;
+
+    private LocalDate insuranceValidUntil;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(nullable = false, length = 20)
+    private VehicleStatus status = VehicleStatus.ACTIVE;
+
+    @Column(length = 1000)
+    private String remarks;
+}

@@ -19,6 +19,7 @@ final class CustomerMapper {
     static CustomerResponse toResponse(Customer c, CustomerAddress primaryAddress) {
         return new CustomerResponse(
                 c.getId(), c.getCustomerCode(), c.getFullName(), c.getPrimaryMobile(), c.getAlternateMobile(),
+                c.getRelationType(), c.getRelativeName(),
                 c.getEmail(), c.getDateOfBirth(), c.getCustomerType(), c.getBusinessName(), c.getGstin(),
                 c.getStatus(), c.getCustomerSince(),
                 primaryAddress == null ? null : toResponse(primaryAddress),
