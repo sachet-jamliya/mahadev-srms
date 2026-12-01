@@ -1,0 +1,189 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { Button, Card, ErrorBanner, Field, Input, Select, Spinner } from '../../components/ui'
+import { fieldErrorsOf } from '../../lib/errors'
+import { blankToNull } from '../../lib/format'
+import { AddressFields } from './AddressFields'
+import { EMPTY_ADDRESS, type AddressForm } from './addressForm'
+import { useCreateCustomer, useCustomer, useUpdateCustomer } from './api'
+import type { Customer, CustomerProfileInput, CustomerType } from './types'
+
+interface ProfileForm {
+  fullName: string
+  primaryMobile: string
+  alternateMobile: string
+  email: string
+  dateOfBirth: string
+  customerType: CustomerType
+  businessName: string
+  gstin: string
+  customerSince: string
+}
+
+const today = () => new Date().toLocaleDateString('en-CA') // yyyy-mm-dd in local time
+
+function toForm(c?: Customer): ProfileForm {
+  return {
+    fullName: c?.fullName ?? '',
+    primaryMobile: c?.primaryMobile ?? '',
+    alternateMobile: c?.alternateMobile ?? '',
+    email: c?.email ?? '',
+    dateOfBirth: c?.dateOfBirth ?? '',
+    customerType: c?.customerType ?? 'INDIVIDUAL',
+    businessName: c?.businessName ?? '',
+    gstin: c?.gstin ?? '',
+    customerSince: c?.customerSince ?? today(),
+  }
+}
+
+function toInput(f: ProfileForm): CustomerProfileInput {
+  const business = f.customerType === 'BUSINESS'
+  return {
+    fullName: f.fullName.trim(),
+    primaryMobile: f.primaryMobile.trim(),
+    alternateMobile: blankToNull(f.alternateMobile),
+    email: blankToNull(f.email),
+    dateOfBirth: blankToNull(f.dateOfBirth),
+    customerType: f.customerType,
+    businessName: business ? blankToNull(f.businessName) : null,
+    gstin: business ? blankToNull(f.gstin)?.toUpperCase() ?? null : null,
+    customerSince: blankToNull(f.customerSince),
+  }
+}
+
+/** Route wrapper: loads the customer when editing, then renders the form. */
+export function CustomerFormPage() {
+  const { customerId } = useParams()
+  const id = customerId ? Number(customerId) : undefined
+  if (id === undefined) return <CustomerForm />
+  return <EditCustomer id={id} />
+}
+
+function EditCustomer({ id }: { id: number }) {
+  const { data, error, isPending } = useCustomer(id)
+  if (isPending) return <Spinner />
+  if (error) return <ErrorBanner error={error} />
+  return <CustomerForm customer={data} />
+}
+
+function CustomerForm({ customer }: { customer?: Customer }) {
+  const navigate = useNavigate()
+  const isEdit = !!customer
+  const [form, setForm] = useState<ProfileForm>(() => toForm(customer))
+  const [withAddress, setWithAddress] = useState(true)
+  const [address, setAddress] = useState<AddressForm>(EMPTY_ADDRESS)
+
+  const create = useCreateCustomer()
+  const update = useUpdateCustomer(customer?.id ?? 0)
+  const mutation = isEdit ? update : create
+  const errors = fieldErrorsOf(mutation.error)
+  const addressErrors = Object.fromEntries(
+    Object.entries(errors)
+      .filter(([k]) => k.startsWith('address.'))
+      .map(([k, v]) => [k.slice('address.'.length), v]),
+  )
+
+  const set = (key: keyof ProfileForm) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value })
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    const input = toInput(form)
+    if (isEdit) {
+      update.mutate(input, { onSuccess: (c) => navigate(`/customers/${c.id}`) })
+    } else {
+      const addressInput = withAddress
+        ? {
+            ...address,
+            line1: address.line1.trim(),
+            line2: blankToNull(address.line2),
+            landmark: blankToNull(address.landmark),
+            city: address.city.trim(),
+            state: address.state.trim(),
+            pinCode: address.pinCode.trim(),
+          }
+        : null
+      create.mutate({ ...input, address: addressInput }, { onSuccess: (c) => navigate(`/customers/${c.id}`) })
+    }
+  }
+
+  const backTo = isEdit ? `/customers/${customer.id}` : '/customers'
+
+  return (
+    <form onSubmit={onSubmit} className="mx-auto max-w-3xl space-y-5" noValidate>
+      <div>
+        <Link to={backTo} className="text-sm text-slate-500 hover:text-slate-700">
+          ← Back
+        </Link>
+        <h1 className="mt-1 text-xl font-semibold">{isEdit ? `Edit ${customer.fullName}` : 'New customer'}</h1>
+      </div>
+
+      <ErrorBanner error={mutation.error} />
+
+      <Card title="Profile">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Full name" required error={errors.fullName} className="sm:col-span-2">
+            <Input value={form.fullName} onChange={set('fullName')} autoFocus aria-invalid={!!errors.fullName} />
+          </Field>
+          <Field label="Primary mobile" required error={errors.primaryMobile} hint="10 digits, starting with 6–9">
+            <Input value={form.primaryMobile} onChange={set('primaryMobile')} inputMode="tel" maxLength={10} aria-invalid={!!errors.primaryMobile} />
+          </Field>
+          <Field label="Alternate mobile" error={errors.alternateMobile}>
+            <Input value={form.alternateMobile} onChange={set('alternateMobile')} inputMode="tel" maxLength={10} aria-invalid={!!errors.alternateMobile} />
+          </Field>
+          <Field label="Email" error={errors.email}>
+            <Input type="email" value={form.email} onChange={set('email')} aria-invalid={!!errors.email} />
+          </Field>
+          <Field label="Date of birth" error={errors.dateOfBirth}>
+            <Input type="date" value={form.dateOfBirth} onChange={set('dateOfBirth')} max={today()} aria-invalid={!!errors.dateOfBirth} />
+          </Field>
+          <Field label="Customer type" error={errors.customerType}>
+            <Select value={form.customerType} onChange={set('customerType')}>
+              <option value="INDIVIDUAL">Individual</option>
+              <option value="BUSINESS">Business</option>
+            </Select>
+          </Field>
+          <Field label="Customer since" error={errors.customerSince}>
+            <Input type="date" value={form.customerSince} onChange={set('customerSince')} max={today()} aria-invalid={!!errors.customerSince} />
+          </Field>
+          {form.customerType === 'BUSINESS' && (
+            <>
+              <Field label="Business name" required error={errors.businessName}>
+                <Input value={form.businessName} onChange={set('businessName')} aria-invalid={!!errors.businessName} />
+              </Field>
+              <Field label="GSTIN" error={errors.gstin}>
+                <Input value={form.gstin} onChange={set('gstin')} maxLength={15} className="uppercase" aria-invalid={!!errors.gstin} />
+              </Field>
+            </>
+          )}
+        </div>
+      </Card>
+
+      {!isEdit && (
+        <Card
+          title="Address"
+          actions={
+            <label className="flex items-center gap-2 text-sm text-slate-600">
+              <input type="checkbox" checked={withAddress} onChange={(e) => setWithAddress(e.target.checked)} />
+              Add address now
+            </label>
+          }
+        >
+          {withAddress ? (
+            <AddressFields value={address} onChange={setAddress} errors={addressErrors} />
+          ) : (
+            <p className="text-sm text-slate-500">You can add addresses later from the customer page.</p>
+          )}
+        </Card>
+      )}
+
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" onClick={() => navigate(backTo)}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={mutation.isPending}>
+          {mutation.isPending ? 'Saving…' : isEdit ? 'Save changes' : 'Create customer'}
+        </Button>
+      </div>
+    </form>
+  )
+}
