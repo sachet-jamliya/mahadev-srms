@@ -211,8 +211,8 @@ public class InvoicePdfRenderer {
         t.setSpacingBefore(10);
         PdfPCell warranty = boxed();
         warranty.addElement(new Paragraph("WARRANTY", HEADING));
-        warranty.addElement(new Paragraph("Vehicle: " + until(inv.getVehicleWarrantyUntil()), TEXT));
         warranty.addElement(new Paragraph("Battery: " + until(inv.getBatteryWarrantyUntil()), TEXT));
+        warranty.addElement(new Paragraph("Motor: " + until(inv.getVehicleWarrantyUntil()), TEXT));
         t.addCell(warranty);
         PdfPCell remarks = boxed();
         remarks.addElement(new Paragraph("REMARKS", HEADING));

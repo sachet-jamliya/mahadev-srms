@@ -10,14 +10,14 @@ export function CustomerVehiclesCard({ customerId, canAdd }: { customerId: numbe
 
   return (
     <Card
-      title={`Scooters purchased${vehicles?.length ? ` (${vehicles.length})` : ''}`}
+      title={`Vehicles purchased${vehicles?.length ? ` (${vehicles.length})` : ''}`}
       actions={
         canAdd && (
           <Link
             to={`/customers/${customerId}/vehicles/new`}
             className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
-            + Add scooter
+            + Add vehicle
           </Link>
         )
       }

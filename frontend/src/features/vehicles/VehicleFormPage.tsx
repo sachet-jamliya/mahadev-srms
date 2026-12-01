@@ -59,8 +59,9 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
   {
     title: 'Warranty and insurance',
     fields: [
-      { name: 'vehicleWarrantyUntil', label: 'Vehicle warranty until', kind: 'date' },
       { name: 'batteryWarrantyUntil', label: 'Battery warranty until', kind: 'date' },
+      // Stored as vehicleWarrantyUntil; the showroom calls it the motor warranty.
+      { name: 'vehicleWarrantyUntil', label: 'Motor-Controller-Charger warranty until', kind: 'date' },
       { name: 'insuranceProvider', label: 'Insurance company' },
       { name: 'insurancePolicyNumber', label: 'Policy number' },
       { name: 'insuranceValidUntil', label: 'Insurance valid until', kind: 'date' },

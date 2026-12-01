@@ -81,7 +81,7 @@ price, colours and warranty end dates from the chosen model; staff then fill in 
 
 Body: **`name`** (unique, case-insensitive), **`category`** (`RTO` / `NON_RTO`), `colours` (list of names),
 `speedModes` (any of `ECONOMY`, `CITY`, `POWER`), `batteryType`, `batteryCapacityKwh`, `batteryVoltage`,
-`motorPowerWatts`, `rangeKm`, `topSpeedKmph`, `exShowroomPrice`, `vehicleWarrantyMonths`, `batteryWarrantyMonths`, `remarks`.
+`motorPowerWatts`, `rangeKm`, `topSpeedKmph`, `exShowroomPrice`, `batteryWarrantyMonths`, `vehicleWarrantyMonths` (shown as the motor warranty), `remarks`.
 
 The six starting models (Ampere Nexus Non-IoT / IoT, Magnus G Max Non-IoT / IoT, Magnus Neo, Reo) are onboarded
 automatically on first start with their colours; fill in their specs, price and warranty from the dealer price list.
@@ -107,7 +107,7 @@ Body fields (required in **bold**):
 - Battery and drive: `batteryNumber`, `batteryType` (`LITHIUM_ION` / `LFP` / `LEAD_ACID` / `OTHER`), `batteryCapacityKwh`,
   `batteryVoltage`, `chargerNumber`, `motorPowerWatts`, `rangeKm`, `topSpeedKmph`
 - Purchase: **`purchaseDate`**, `deliveryDate` (not before purchase), `invoiceNumber`, `exShowroomPrice`, `onRoadPrice`
-- Warranty and insurance: `vehicleWarrantyUntil`, `batteryWarrantyUntil`, `insuranceProvider`, `insurancePolicyNumber`, `insuranceValidUntil`
+- Warranty and insurance: `batteryWarrantyUntil`, `vehicleWarrantyUntil` (shown as the motor warranty), `insuranceProvider`, `insurancePolicyNumber`, `insuranceValidUntil`
 - `status` (`ACTIVE` / `TRANSFERRED` / `SCRAPPED`, default `ACTIVE`), `remarks`
 
 Chassis, motor, battery and registration numbers are stored upper-case without spaces or hyphens and must be unique

@@ -124,11 +124,11 @@ export function VehicleDetailPage() {
         </Card>
         <Card title="Warranty and insurance">
           <dl className="grid grid-cols-2 gap-4">
-            <Detail label="Vehicle warranty">
-              <Validity date={v.vehicleWarrantyUntil} />
-            </Detail>
             <Detail label="Battery warranty">
               <Validity date={v.batteryWarrantyUntil} />
+            </Detail>
+            <Detail label="Motor warranty">
+              <Validity date={v.vehicleWarrantyUntil} />
             </Detail>
             <Detail label="Insurance company">{v.insuranceProvider}</Detail>
             <Detail label="Policy number">{v.insurancePolicyNumber}</Detail>

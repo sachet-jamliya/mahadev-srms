@@ -219,11 +219,11 @@ function ModelForm({ model }: { model?: VehicleModel }) {
           <Field label="Ex-showroom price (₹)" error={errors.exShowroomPrice}>
             <Input type="number" min={0} step="0.01" value={form.numbers.exShowroomPrice} onChange={setNumber('exShowroomPrice')} />
           </Field>
-          <Field label="Vehicle warranty (months)" error={errors.vehicleWarrantyMonths} hint="e.g. 36 for 3 years">
-            <Input type="number" min={0} value={form.numbers.vehicleWarrantyMonths} onChange={setNumber('vehicleWarrantyMonths')} />
-          </Field>
-          <Field label="Battery warranty (months)" error={errors.batteryWarrantyMonths}>
+          <Field label="Battery warranty (months)" error={errors.batteryWarrantyMonths} hint="e.g. 36 for 3 years">
             <Input type="number" min={0} value={form.numbers.batteryWarrantyMonths} onChange={setNumber('batteryWarrantyMonths')} />
+          </Field>
+          <Field label="Motor warranty (months)" error={errors.vehicleWarrantyMonths}>
+            <Input type="number" min={0} value={form.numbers.vehicleWarrantyMonths} onChange={setNumber('vehicleWarrantyMonths')} />
           </Field>
         </div>
       </Card>

@@ -1,3 +1,4 @@
+import { DEFAULT_STATE } from '../../lib/indiaLocations'
 import type { AddressType } from './types'
 
 export interface AddressForm {
@@ -16,6 +17,6 @@ export const EMPTY_ADDRESS: AddressForm = {
   line2: '',
   landmark: '',
   city: '',
-  state: '',
+  state: DEFAULT_STATE,
   pinCode: '',
 }

@@ -40,7 +40,7 @@ export function ModelListPage() {
                 <th className="px-4 py-3">Category</th>
                 <th className="hidden px-4 py-3 lg:table-cell">Colours</th>
                 <th className="hidden px-4 py-3 md:table-cell">Ex-showroom</th>
-                <th className="hidden px-4 py-3 md:table-cell">Warranty (vehicle / battery)</th>
+                <th className="hidden px-4 py-3 md:table-cell">Warranty (battery / motor)</th>
                 <th className="px-4 py-3">Sold</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3" />
@@ -79,7 +79,7 @@ export function ModelListPage() {
                   </td>
                   <td className="hidden px-4 py-3 tabular-nums md:table-cell">{formatRupees(m.exShowroomPrice) || '—'}</td>
                   <td className="hidden px-4 py-3 md:table-cell">
-                    {months(m.vehicleWarrantyMonths)} / {months(m.batteryWarrantyMonths)}
+                    {months(m.batteryWarrantyMonths)} / {months(m.vehicleWarrantyMonths)}
                   </td>
                   <td className="px-4 py-3 tabular-nums">{m.scootersSold}</td>
                   <td className="px-4 py-3">
