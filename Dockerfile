@@ -3,8 +3,11 @@
 # Builds the whole app (React screens + Spring Boot backend) into one small image.
 # Nothing needs to be installed on the machine except Docker. See docs/docker.md.
 
+# Stages 1 and 2 always run on the builder's own chip ($BUILDPLATFORM): their output (web files and a .jar) works on
+# any chip, so building for Intel PCs on an Apple Mac stays fast. Only stage 3 is made per chip.
+
 # ---- 1. Build the React screens ----
-FROM node:26-slim AS frontend
+FROM --platform=$BUILDPLATFORM node:26-slim AS frontend
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -12,7 +15,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---- 2. Build the backend, with the screens inside it ----
-FROM eclipse-temurin:25-jdk AS backend
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS backend
 WORKDIR /build
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./

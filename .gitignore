@@ -38,3 +38,5 @@ build/
 ### Docker: private settings and backups ###
 .env
 /backups/
+/data-copy/
+/srms-deploy*.zip

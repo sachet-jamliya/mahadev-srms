@@ -26,8 +26,10 @@ services:
       start_period: 20s
 
   app:
+    # Built here from the source (docker compose up -d --build), or, on a machine without the source,
+    # pulled from Docker Hub (docker compose pull). APP_IMAGE in .env picks which image.
     build: .
-    image: mahadev-srms:latest
+    image: ${APP_IMAGE:-mahadev-srms:latest}
     restart: unless-stopped
     depends_on:
       mysql:

@@ -70,6 +70,43 @@ It exports the local `srms` database and `data/customer-documents`, packs them i
 `backups/local-import-<date>.tar.gz` and restores that into Docker (asks before replacing).
 To move data to another machine, copy that `.tar.gz` there and run `scripts/restore.sh <file>`.
 
+## Run on another machine by pulling the image (push / pull)
+
+The image is published once to Docker Hub (keep the repository **private**); other machines download it instead of
+building from the source. The image holds only the app: never the database, documents or `.env` passwords.
+
+**On the development Mac, for each new version**
+
+1. Once: create a Docker Hub account and a private repository named `mahadev-srms`, then `docker login`.
+2. Publish (builds for Intel/AMD PCs and Apple Macs; needs a few GB of free disk the first time):
+   ```bash
+   scripts/publish.sh <dockerhub-user>/mahadev-srms 1.0.0
+   ```
+3. Make the package for the other machine (no source code inside):
+   ```bash
+   scripts/make-deploy-package.sh <dockerhub-user>/mahadev-srms 1.0.0
+   ```
+   Send `srms-deploy-1.0.0.zip`, plus a backup file (`scripts/backup.sh`) if it should get your data.
+
+**On the other machine (first time)**
+
+1. Docker Desktop running; on Windows use Git Bash for the commands.
+2. Unzip `srms-deploy-1.0.0.zip`, open a terminal in the `srms` folder, then
+   `cp .env.example .env` and set the two passwords (and `APP_PORT` if 8080 is busy).
+3. Download and start:
+   ```bash
+   docker login
+   docker compose pull
+   docker compose up -d
+   ```
+4. Only to load data: put the backup in `backups/` and run `scripts/restore.sh backups/<file>.tar.gz`.
+5. Open `http://localhost:8080`.
+
+**Updating that machine to a new version**: change `APP_IMAGE` in its `.env` to the new version, then
+`docker compose pull && docker compose up -d`. Its data stays in its volumes.
+
+Each machine has its own separate database; data entered on one does not appear on the other.
+
 ## Public link (optional)
 
 ```bash
