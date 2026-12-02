@@ -1,0 +1,13 @@
+# Keep the build context small and free of local data and secrets.
+.git
+.idea
+.vscode
+.claude
+*.iml
+target
+frontend/node_modules
+frontend/dist
+data
+backups
+.env
+*.log

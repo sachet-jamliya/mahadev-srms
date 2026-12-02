@@ -1,0 +1,64 @@
+# Mahadev EV showroom app: MySQL + the app (screens and backend together).
+#   Start:  docker compose up -d --build
+#   Stop:   docker compose down          (data is kept in the volumes)
+#   Public link (optional Cloudflare quick tunnel):  docker compose --profile tunnel up -d
+# Settings come from .env (copy .env.example). See docs/docker.md.
+name: srms
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: srms
+      MYSQL_USER: ${DB_USERNAME:-srms}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      TZ: Asia/Kolkata
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  app:
+    build: .
+    image: mahadev-srms:latest
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/srms?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata
+      DB_USERNAME: ${DB_USERNAME:-srms}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JPA_DDL_AUTO: update
+      SHOWROOM_NAME: ${SHOWROOM_NAME}
+      SHOWROOM_ADDRESS: ${SHOWROOM_ADDRESS}
+      SHOWROOM_PHONE: ${SHOWROOM_PHONE}
+      SHOWROOM_EMAIL: ${SHOWROOM_EMAIL}
+      SHOWROOM_GSTIN: ${SHOWROOM_GSTIN}
+      SHOWROOM_STATE: ${SHOWROOM_STATE}
+      SHOWROOM_STATE_CODE: ${SHOWROOM_STATE_CODE}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - documents:/data/documents
+
+  # Optional public https://<random>.trycloudflare.com link. Started only with --profile tunnel;
+  # the link is printed in:  docker compose logs tunnel
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://app:8080
+    depends_on:
+      - app
+
+volumes:
+  mysql-data:
+  documents:
