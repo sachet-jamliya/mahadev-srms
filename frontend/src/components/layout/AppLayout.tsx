@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router'
+import { UserMenu } from './UserMenu'
 
 interface NavItem {
   to: string
@@ -48,7 +49,9 @@ export function AppLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 md:px-6">
           <p className="text-sm font-semibold md:hidden">Mahadev EV</p>
-          <div className="ml-auto" />
+          <div className="ml-auto">
+            <UserMenu />
+          </div>
         </header>
         <main className="min-w-0 flex-1 overflow-y-auto p-4 md:p-6">
           <Outlet />

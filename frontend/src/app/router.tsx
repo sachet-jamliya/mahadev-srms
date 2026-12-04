@@ -12,11 +12,19 @@ import { InvoiceFormPage } from '../features/invoices/InvoiceFormPage'
 import { InvoiceListPage } from '../features/invoices/InvoiceListPage'
 import { ModelFormPage } from '../features/vehicle-models/ModelFormPage'
 import { ModelListPage } from '../features/vehicle-models/ModelListPage'
+import { ChangePasswordPage } from '../features/auth/ChangePasswordPage'
+import { LoginPage } from '../features/auth/LoginPage'
+import { RequireAuth } from '../features/auth/RequireAuth'
 
 export const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
   {
     path: '/',
-    element: <AppLayout />,
+    element: (
+      <RequireAuth>
+        <AppLayout />
+      </RequireAuth>
+    ),
     children: [
       { index: true, element: <Navigate to="/customers" replace /> },
       { path: 'customers', element: <CustomerListPage /> },
@@ -32,6 +40,7 @@ export const router = createBrowserRouter([
       { path: 'vehicles/models', element: <ModelListPage /> },
       { path: 'vehicles/models/new', element: <ModelFormPage /> },
       { path: 'vehicles/models/:modelId/edit', element: <ModelFormPage /> },
+      { path: 'account/password', element: <ChangePasswordPage /> },
       { path: 'sales', element: <PlaceholderPage title="Sales" description="Sales will be added later." /> },
       { path: 'service', element: <PlaceholderPage title="Service" description="Service management will be added later." /> },
       { path: '*', element: <NotFoundPage /> },

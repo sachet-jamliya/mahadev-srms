@@ -46,6 +46,11 @@ services:
       SHOWROOM_GSTIN: ${SHOWROOM_GSTIN}
       SHOWROOM_STATE: ${SHOWROOM_STATE}
       SHOWROOM_STATE_CODE: ${SHOWROOM_STATE_CODE}
+      # Login: first admin account (created only when there are no users yet) and HTTPS-only session cookie.
+      SRMS_ADMIN_USERNAME: ${SRMS_ADMIN_USERNAME:-admin}
+      SRMS_ADMIN_FULL_NAME: ${SRMS_ADMIN_FULL_NAME:-Administrator}
+      SRMS_ADMIN_PASSWORD: ${SRMS_ADMIN_PASSWORD:-}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
     ports:
       - "${APP_PORT:-8080}:8080"
     volumes:
