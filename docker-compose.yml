@@ -35,7 +35,9 @@ services:
       mysql:
         condition: service_healthy
     environment:
-      DB_URL: jdbc:mysql://mysql:3306/srms?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata
+      # Defaults to the mysql service below. To use an external MySQL (e.g. Oracle MySQL HeatWave), set DB_URL in .env
+      # and add docker-compose.heatwave.yml (see that file).
+      DB_URL: ${DB_URL:-jdbc:mysql://mysql:3306/srms?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata}
       DB_USERNAME: ${DB_USERNAME:-srms}
       DB_PASSWORD: ${DB_PASSWORD}
       JPA_DDL_AUTO: update

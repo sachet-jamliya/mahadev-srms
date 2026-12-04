@@ -1,0 +1,13 @@
+# Run the app against an external MySQL, such as Oracle MySQL HeatWave, instead of the local mysql container.
+# Add these lines to .env on that machine:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.heatwave.yml
+#   DB_URL=jdbc:mysql://<db-private-ip>:3306/srms?sslMode=REQUIRED&serverTimezone=Asia/Kolkata
+#   DB_USERNAME=srms
+#   DB_PASSWORD=<that database user's password>
+# The local mysql container then no longer starts; its volume (srms_mysql-data) is kept untouched.
+# Note: scripts/backup.sh and restore.sh work with the local mysql container only.
+services:
+  app:
+    depends_on: !reset {}
+  mysql:
+    profiles: ["local-db"]
