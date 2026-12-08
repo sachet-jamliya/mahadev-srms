@@ -5,7 +5,7 @@ import { useAuth } from './AuthContext'
 
 /** Only same-app paths, so a crafted ?from= link can't send the user to another website. */
 function safeRedirect(from: string | null): string {
-  return from && from.startsWith('/') && !from.startsWith('//') && !from.startsWith('/login') ? from : '/customers'
+  return from && from.startsWith('/') && !from.startsWith('//') && !from.startsWith('/login') ? from : '/'
 }
 
 /** Route: /login */

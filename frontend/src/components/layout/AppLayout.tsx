@@ -8,6 +8,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  { to: '/', label: 'Dashboard', ready: true },
   { to: '/customers', label: 'Customers', ready: true },
   { to: '/vehicles', label: 'Vehicles', ready: true },
   { to: '/invoices', label: 'Invoices', ready: true },
@@ -33,6 +34,7 @@ export function AppLayout() {
             <NavLink
               key={item.to}
               to={item.to}
+              end={item.to === '/'}
               className={({ isActive }) =>
                 `flex items-center justify-between rounded-md px-3 py-2 text-sm transition-colors ${
                   isActive ? 'bg-brand-50 font-medium text-brand-700' : 'text-slate-600 hover:bg-slate-100'

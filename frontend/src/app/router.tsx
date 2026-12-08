@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from 'react-router'
+import { createBrowserRouter } from 'react-router'
 import { AppLayout } from '../components/layout/AppLayout'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
@@ -12,6 +12,7 @@ import { InvoiceFormPage } from '../features/invoices/InvoiceFormPage'
 import { InvoiceListPage } from '../features/invoices/InvoiceListPage'
 import { ModelFormPage } from '../features/vehicle-models/ModelFormPage'
 import { ModelListPage } from '../features/vehicle-models/ModelListPage'
+import { DashboardPage } from '../features/dashboard/DashboardPage'
 import { ChangePasswordPage } from '../features/auth/ChangePasswordPage'
 import { LoginPage } from '../features/auth/LoginPage'
 import { RequireAuth } from '../features/auth/RequireAuth'
@@ -26,7 +27,7 @@ export const router = createBrowserRouter([
       </RequireAuth>
     ),
     children: [
-      { index: true, element: <Navigate to="/customers" replace /> },
+      { index: true, element: <DashboardPage /> },
       { path: 'customers', element: <CustomerListPage /> },
       { path: 'customers/new', element: <CustomerFormPage /> },
       { path: 'customers/:customerId', element: <CustomerDetailPage /> },
