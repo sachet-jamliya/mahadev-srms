@@ -31,3 +31,12 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Uploaded customer documents (local storage) ###
+/data/
+
+### Docker: private settings and backups ###
+.env
+/backups/
+/data-copy/
+/srms-deploy*.zip
