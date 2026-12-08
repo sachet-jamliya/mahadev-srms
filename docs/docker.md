@@ -75,6 +75,32 @@ To move data to another machine, copy that `.tar.gz` there and run `scripts/rest
 The image is published once to Docker Hub (keep the repository **private**); other machines download it instead of
 building from the source. The image holds only the app: never the database, documents or `.env` passwords.
 
+### Releasing a new version (GitHub Actions, the usual way)
+
+GitHub builds and publishes the image; nothing needs Docker on the Mac.
+
+- **Every push** to any branch runs `.github/workflows/ci.yml`: backend tests, frontend lint and build.
+  The result shows as ✅ / ❌ next to the commit and on pull requests.
+- **A version tag** runs `.github/workflows/release.yml`: the same checks, then it builds for Intel/AMD and ARM
+  and pushes `sachet16/mahadev-srms:<version>` and `:latest` to Docker Hub.
+
+To release:
+
+1. Merge the work into `main` (pull request, wait for ✅).
+2. Tag `main` with the next version, never reusing one:
+   ```bash
+   git checkout main && git pull && git tag v1.3.1 && git push origin v1.3.1
+   ```
+3. Watch the run in the repository's **Actions** tab (about 6-10 minutes). Its summary shows the deploy command.
+4. On the server: set `APP_IMAGE` in `.env` to the new version, then `docker compose pull && docker compose up -d --no-build`.
+
+One-time setup (already done): repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`
+(Settings → Secrets and variables → Actions). The token is a Docker Hub personal access token with Read & Write;
+when it expires, generate a new one and update `DOCKERHUB_TOKEN`. If a release fails, open the red step in the
+Actions tab; nothing is published from a failed run.
+
+### Publishing by hand (backup)
+
 **On the development Mac, for each new version**
 
 1. Once: create a Docker Hub account and a private repository named `mahadev-srms`, then `docker login`.
