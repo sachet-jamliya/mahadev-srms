@@ -53,6 +53,10 @@ services:
       SRMS_ADMIN_FULL_NAME: ${SRMS_ADMIN_FULL_NAME:-Administrator}
       SRMS_ADMIN_PASSWORD: ${SRMS_ADMIN_PASSWORD:-}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      # Documents: "local" = the documents volume below; "oci" = an Oracle Cloud Object Storage bucket.
+      SRMS_STORAGE: ${SRMS_STORAGE:-local}
+      OCI_STORAGE_NAMESPACE: ${OCI_STORAGE_NAMESPACE:-}
+      OCI_STORAGE_BUCKET: ${OCI_STORAGE_BUCKET:-}
     ports:
       - "${APP_PORT:-8080}:8080"
     volumes:
