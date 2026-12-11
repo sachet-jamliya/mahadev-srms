@@ -45,12 +45,16 @@ public record InvoiceResponse(
         BigDecimal accessoriesAmount,
         BigDecimal discount,
         BigDecimal grandTotal,
+        /** Printed on the customer copy; for invoices issued before on-road prices were entered, the grand total. */
+        BigDecimal onRoadPrice,
         String paymentMode,
         String remarks,
         Instant cancelledAt,
         String cancelReason,
-        /** Relative URL of the PDF, e.g. /api/invoices/7/pdf */
-        String pdfUrl,
+        /** Relative URL of the RTO copy PDF (ex-showroom price), e.g. /api/invoices/7/pdf?copy=RTO */
+        String rtoPdfUrl,
+        /** Relative URL of the customer copy PDF (on-road price), e.g. /api/invoices/7/pdf?copy=CUSTOMER */
+        String customerPdfUrl,
         Instant createdAt
 ) {
 }

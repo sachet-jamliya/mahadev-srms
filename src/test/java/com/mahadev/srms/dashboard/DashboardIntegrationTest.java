@@ -62,7 +62,7 @@ class DashboardIntegrationTest {
                 .formatted(modelId, today, today.plusDays(10), today.plusDays(20)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
         postJson("/api/customers/" + customerId + "/vehicles/" + invoiced + "/invoices", """
-                {"invoiceDate":"%s","exShowroomPrice":100000,"gstRate":5,"paymentMode":"CASH"}""".formatted(today))
+                {"invoiceDate":"%s","exShowroomPrice":100000,"onRoadPrice":108000,"paymentMode":"CASH"}""".formatted(today))
                 .andExpect(status().isCreated());
         // Sold today but not invoiced yet; insurance far in the future.
         postJson("/api/customers/" + customerId + "/vehicles", """
@@ -74,7 +74,7 @@ class DashboardIntegrationTest {
         assertThat(delta(before, after, "$.kpis.vehiclesSold")).isEqualTo(1);
         assertThat(new BigDecimal(JsonPath.read(after, "$.kpis.salesValue").toString())
                 .subtract(new BigDecimal(JsonPath.read(before, "$.kpis.salesValue").toString())))
-                .isEqualByComparingTo("100000");
+                .isEqualByComparingTo("108000");
         assertThat(delta(before, after, "$.kpis.newCustomers")).isEqualTo(1);
         assertThat(delta(before, after, "$.kpis.vehiclesOnRoad")).isEqualTo(2);
         assertThat(delta(before, after, "$.attention.insuranceExpiring.count")).isEqualTo(1);

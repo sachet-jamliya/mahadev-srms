@@ -309,17 +309,19 @@ class CustomerManagementIntegrationTest {
                 .andExpect(status().isCreated());
         long vehicleId = id(postJson("/api/customers/" + customerId + "/vehicles", """
                 {"vehicleModelId":%d,"category":"RTO","color":"Lunar White","chassisNumber":"INV0000001",
-                 "motorNumber":"INVM000001","batteryType":"LFP","batteryCapacityKwh":3,"purchaseDate":"%s"}"""
+                 "motorNumber":"INVM000001","batteryType":"LFP","batteryCapacityKwh":3,"purchaseDate":"%s",
+                 "insuranceProvider":"Acko","insurancePolicyNumber":"AVO/2369/20255805"}"""
                 .formatted(modelId("Ampere Nexus IoT"), LocalDate.now()))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
         String base = "/api/customers/" + customerId + "/vehicles/" + vehicleId + "/invoices";
         String body = """
-                {"invoiceDate":"%s","exShowroomPrice":119900,"gstRate":5,"registrationCharges":1500,
-                 "insuranceAmount":5000,"discount":900,"paymentMode":"UPI"}""".formatted(LocalDate.now());
+                {"invoiceDate":"%s","exShowroomPrice":119900,"onRoadPrice":125500,"paymentMode":"UPI"}"""
+                .formatted(LocalDate.now());
 
-        // The discount can't exceed the bill; nothing is issued (or numbered) when it does.
-        postJson(base, body.replace("\"discount\":900", "\"discount\":999999"))
-                .andExpect(status().isUnprocessableContent());
+        // Both prices are required; nothing is issued (or numbered) without them.
+        postJson(base, body.replace(",\"onRoadPrice\":125500", ""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.onRoadPrice").exists());
 
         String issued = postJson(base, body)
                 .andExpect(status().isCreated())
@@ -329,6 +331,10 @@ class CustomerManagementIntegrationTest {
                 .andExpect(jsonPath("$.cgstAmount").value(2854.76))
                 .andExpect(jsonPath("$.sgstAmount").value(2854.76))
                 .andExpect(jsonPath("$.grandTotal").value(125500.00))
+                .andExpect(jsonPath("$.onRoadPrice").value(125500.00))
+                .andExpect(jsonPath("$.registrationCharges").value(0))
+                .andExpect(jsonPath("$.rtoPdfUrl").value(org.hamcrest.Matchers.endsWith("/pdf?copy=RTO")))
+                .andExpect(jsonPath("$.customerPdfUrl").value(org.hamcrest.Matchers.endsWith("/pdf?copy=CUSTOMER")))
                 .andExpect(jsonPath("$.customerName").value("Invoice Buyer"))
                 .andExpect(jsonPath("$.billingAddress").value(startsWith("12 MG Road, Indore")))
                 .andExpect(jsonPath("$.chassisNumber").value("INV0000001"))
@@ -340,14 +346,22 @@ class CustomerManagementIntegrationTest {
         // One issued invoice per scooter.
         postJson(base, body).andExpect(status().isConflict());
 
-        // The PDF downloads with the invoice number as file name.
-        byte[] pdf = mvc.perform(get("/api/invoices/" + invoiceId + "/pdf"))
-                .andExpect(status().isOk())
-                .andExpect(content().contentType("application/pdf"))
-                .andExpect(header().string("Content-Disposition", startsWith("attachment")))
-                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString(number.replace('/', '-') + ".pdf")))
-                .andReturn().getResponse().getContentAsByteArray();
-        org.junit.jupiter.api.Assertions.assertEquals("%PDF", new String(pdf, 0, 4));
+        // Each copy downloads with the invoice number and the copy in its file name; the customer copy is the default.
+        for (String[] copy : new String[][]{{"RTO", "-RTO.pdf"}, {"CUSTOMER", "-Customer.pdf"}, {null, "-Customer.pdf"}}) {
+            var request = get("/api/invoices/" + invoiceId + "/pdf");
+            if (copy[0] != null) {
+                request.param("copy", copy[0]);
+            }
+            byte[] pdf = mvc.perform(request)
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentType("application/pdf"))
+                    .andExpect(header().string("Content-Disposition", startsWith("attachment")))
+                    .andExpect(header().string("Content-Disposition",
+                            org.hamcrest.Matchers.containsString(number.replace('/', '-') + copy[1])))
+                    .andReturn().getResponse().getContentAsByteArray();
+            org.junit.jupiter.api.Assertions.assertEquals("%PDF", new String(pdf, 0, 4));
+        }
+        mvc.perform(get("/api/invoices/" + invoiceId + "/pdf").param("copy", "OFFICE")).andExpect(status().isBadRequest());
 
         // Editing the customer later doesn't change the issued invoice.
         mvc.perform(put("/api/customers/" + customerId).contentType(MediaType.APPLICATION_JSON).content("""
@@ -361,6 +375,8 @@ class CustomerManagementIntegrationTest {
                 .andExpect(jsonPath("$.content[0].id").value(invoiceId));
         mvc.perform(get("/api/invoices/by-customers").param("customerIds", customerId + ",999999"))
                 .andExpect(jsonPath("$['" + customerId + "'][0].invoiceNumber").value(number))
+                .andExpect(jsonPath("$['" + customerId + "'][0].rtoPdfUrl").value(org.hamcrest.Matchers.endsWith("copy=RTO")))
+                .andExpect(jsonPath("$['" + customerId + "'][0].customerPdfUrl").value(org.hamcrest.Matchers.endsWith("copy=CUSTOMER")))
                 .andExpect(jsonPath("$['999999']").doesNotExist());
         mvc.perform(get("/api/customers/" + customerId + "/timeline"))
                 .andExpect(jsonPath("$.content[1].activityType").value("INVOICE_GENERATED"));
@@ -372,11 +388,11 @@ class CustomerManagementIntegrationTest {
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
         postJson("/api/invoices/" + invoiceId + "/cancel", """
                 {"reason":"again"}""").andExpect(status().isUnprocessableContent());
-        mvc.perform(get("/api/invoices/" + invoiceId + "/pdf")).andExpect(status().isOk());
+        mvc.perform(get("/api/invoices/" + invoiceId + "/pdf").param("copy", "RTO")).andExpect(status().isOk());
         mvc.perform(get("/api/invoices/by-customers").param("customerIds", String.valueOf(customerId)))
                 .andExpect(jsonPath("$['" + customerId + "']").doesNotExist());
         int sequence = Integer.parseInt(number.substring(number.lastIndexOf('/') + 1));
-        postJson(base, body.replace("5000", "4500"))
+        postJson(base, body.replace("125500", "125000"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.invoiceNumber").value(number.substring(0, number.lastIndexOf('/') + 1)
                         + "%04d".formatted(sequence + 1)))

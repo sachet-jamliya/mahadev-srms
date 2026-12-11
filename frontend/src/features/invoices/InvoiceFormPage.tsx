@@ -8,12 +8,11 @@ import { useVehicle } from '../vehicles/api'
 import { formatRupees, vehicleTitle } from '../vehicles/labels'
 import type { Vehicle } from '../vehicles/types'
 import { useIssueInvoice } from './api'
-import { gstBreakdown, PAYMENT_MODES, type InvoiceInput } from './types'
+import { PAYMENT_MODES, type InvoiceInput } from './types'
 
-type AmountKey = 'exShowroomPrice' | 'gstRate' | 'registrationCharges' | 'insuranceAmount' | 'accessoriesAmount' | 'discount'
+type AmountKey = 'exShowroomPrice' | 'onRoadPrice'
 
 const today = () => new Date().toLocaleDateString('en-CA')
-const num = (value: string) => (value.trim() === '' ? 0 : Number(value))
 
 /** Route: /customers/:customerId/vehicles/:vehicleId/invoice/new */
 export function InvoiceFormPage() {
@@ -36,20 +35,13 @@ function InvoiceForm({ customerId, vehicle }: { customerId: number; vehicle: Veh
   const [invoiceDate, setInvoiceDate] = useState(today())
   const [amounts, setAmounts] = useState<Record<AmountKey, string>>({
     exShowroomPrice: vehicle.exShowroomPrice == null ? '' : String(vehicle.exShowroomPrice),
-    gstRate: '5',
-    registrationCharges: '',
-    insuranceAmount: '',
-    accessoriesAmount: '',
-    discount: '',
+    onRoadPrice: vehicle.onRoadPrice == null ? '' : String(vehicle.onRoadPrice),
   })
   const [paymentMode, setPaymentMode] = useState('')
   const [remarks, setRemarks] = useState('')
 
-  const price = num(amounts.exShowroomPrice)
-  const rate = num(amounts.gstRate)
-  const { taxable, cgst, sgst } = gstBreakdown(price, rate)
-  const extras = num(amounts.registrationCharges) + num(amounts.insuranceAmount) + num(amounts.accessoriesAmount)
-  const total = price + extras - num(amounts.discount)
+  const exShowroom = Number(amounts.exShowroomPrice || 0)
+  const onRoad = Number(amounts.onRoadPrice || 0)
   const primaryAddress = addresses.data?.find((a) => a.primary)
 
   const set = (key: AmountKey) => (e: { target: { value: string } }) => setAmounts({ ...amounts, [key]: e.target.value })
@@ -60,11 +52,7 @@ function InvoiceForm({ customerId, vehicle }: { customerId: number; vehicle: Veh
     const input: InvoiceInput = {
       invoiceDate,
       exShowroomPrice: value('exShowroomPrice'),
-      gstRate: value('gstRate'),
-      registrationCharges: value('registrationCharges'),
-      insuranceAmount: value('insuranceAmount'),
-      accessoriesAmount: value('accessoriesAmount'),
-      discount: value('discount'),
+      onRoadPrice: value('onRoadPrice'),
       paymentMode: paymentMode || null,
       remarks: remarks.trim() || null,
     }
@@ -79,7 +67,8 @@ function InvoiceForm({ customerId, vehicle }: { customerId: number; vehicle: Veh
         </Link>
         <h1 className="mt-1 text-xl font-semibold">Generate invoice</h1>
         <p className="text-sm text-slate-500">
-          The invoice copies the customer's and scooter's details as they are now. Check them before issuing.
+          One invoice number, printed as two copies: the RTO copy shows the ex-showroom price, the customer copy the
+          on-road price. The customer's and scooter's details are copied as they are now; check them before issuing.
         </p>
       </div>
 
@@ -131,55 +120,32 @@ function InvoiceForm({ customerId, vehicle }: { customerId: number; vehicle: Veh
               ))}
             </Select>
           </Field>
-          <Field label="Ex-showroom price, incl. GST (₹)" required error={errors.exShowroomPrice} hint="Filled from the scooter">
+          <Field label="Ex-showroom price, incl. GST (₹)" required error={errors.exShowroomPrice} hint="Printed on the RTO copy">
             <Input type="number" min={0} step="0.01" value={amounts.exShowroomPrice} onChange={set('exShowroomPrice')} aria-invalid={!!errors.exShowroomPrice} />
           </Field>
-          <Field label="GST rate (%)" required error={errors.gstRate} hint="5% for electric scooters">
-            <Input type="number" min={0} step="0.01" value={amounts.gstRate} onChange={set('gstRate')} aria-invalid={!!errors.gstRate} />
-          </Field>
-          <Field label="Registration / RTO charges (₹)" error={errors.registrationCharges}>
-            <Input type="number" min={0} step="0.01" value={amounts.registrationCharges} onChange={set('registrationCharges')} />
-          </Field>
-          <Field label="Insurance (₹)" error={errors.insuranceAmount}>
-            <Input type="number" min={0} step="0.01" value={amounts.insuranceAmount} onChange={set('insuranceAmount')} />
-          </Field>
-          <Field label="Accessories (₹)" error={errors.accessoriesAmount}>
-            <Input type="number" min={0} step="0.01" value={amounts.accessoriesAmount} onChange={set('accessoriesAmount')} />
-          </Field>
-          <Field label="Discount (₹)" error={errors.discount}>
-            <Input type="number" min={0} step="0.01" value={amounts.discount} onChange={set('discount')} />
+          <Field label="On-road price (₹)" required error={errors.onRoadPrice} hint="Printed on the customer copy">
+            <Input type="number" min={0} step="0.01" value={amounts.onRoadPrice} onChange={set('onRoadPrice')} aria-invalid={!!errors.onRoadPrice} />
           </Field>
           <Field label="Remarks" error={errors.remarks} className="sm:col-span-2">
             <Textarea rows={2} value={remarks} onChange={(e) => setRemarks(e.target.value)} maxLength={500} />
           </Field>
         </div>
 
-        <dl className="mt-5 space-y-1 rounded-lg bg-slate-50 p-4 text-sm">
-          <div className="flex justify-between text-slate-500">
-            <dt>Taxable value</dt>
-            <dd className="tabular-nums">{formatRupees(taxable)}</dd>
+        <dl className="mt-5 grid gap-3 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-slate-500">RTO copy shows</dt>
+            <dd className="text-base font-semibold tabular-nums">{formatRupees(exShowroom)}</dd>
+            <dd className="text-xs text-slate-500">Ex-showroom price, incl. GST</dd>
           </div>
-          <div className="flex justify-between text-slate-500">
-            <dt>CGST @ {rate / 2}% + SGST @ {rate / 2}%</dt>
-            <dd className="tabular-nums">
-              {formatRupees(cgst)} + {formatRupees(sgst)}
-            </dd>
-          </div>
-          <div className="flex justify-between text-slate-500">
-            <dt>Registration + insurance + accessories</dt>
-            <dd className="tabular-nums">{formatRupees(extras)}</dd>
-          </div>
-          {num(amounts.discount) > 0 && (
-            <div className="flex justify-between text-slate-500">
-              <dt>Discount</dt>
-              <dd className="tabular-nums">−{formatRupees(num(amounts.discount))}</dd>
-            </div>
-          )}
-          <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
-            <dt>Grand total</dt>
-            <dd className="tabular-nums">{formatRupees(total)}</dd>
+          <div>
+            <dt className="text-slate-500">Customer copy shows</dt>
+            <dd className="text-base font-semibold tabular-nums">{formatRupees(onRoad)}</dd>
+            <dd className="text-xs text-slate-500">On-road price</dd>
           </div>
         </dl>
+        {onRoad > 0 && exShowroom > 0 && onRoad < exShowroom && (
+          <p className="mt-2 text-xs text-amber-700">The on-road price is lower than the ex-showroom price. Check both before issuing.</p>
+        )}
       </Card>
 
       <div className="flex justify-end gap-2">

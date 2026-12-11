@@ -41,23 +41,25 @@ export interface Invoice {
   accessoriesAmount: number
   discount: number
   grandTotal: number
+  /** Printed on the customer copy (the grand total for invoices issued before on-road prices were entered). */
+  onRoadPrice: number
   paymentMode: string | null
   remarks: string | null
   cancelledAt: string | null
   cancelReason: string | null
-  /** e.g. /api/invoices/7/pdf */
-  pdfUrl: string
+  /** RTO copy (ex-showroom price), e.g. /api/invoices/7/pdf?copy=RTO */
+  rtoPdfUrl: string
+  /** Customer copy (on-road price), e.g. /api/invoices/7/pdf?copy=CUSTOMER */
+  customerPdfUrl: string
   createdAt: string
 }
 
 export interface InvoiceInput {
   invoiceDate: string
+  /** Including GST; printed on the RTO copy. */
   exShowroomPrice: number | null
-  gstRate: number | null
-  registrationCharges: number | null
-  insuranceAmount: number | null
-  accessoriesAmount: number | null
-  discount: number | null
+  /** Full price agreed with the customer; printed on the customer copy. */
+  onRoadPrice: number | null
   paymentMode: string | null
   remarks: string | null
 }
@@ -68,16 +70,8 @@ export interface InvoiceLink {
   invoiceDate: string
   modelName: string
   grandTotal: number
-  pdfUrl: string
+  rtoPdfUrl: string
+  customerPdfUrl: string
 }
 
 export const PAYMENT_MODES = ['Cash', 'UPI', 'Card', 'Bank transfer', 'Cheque', 'Finance'] as const
-
-/** Same split as the backend: the ex-showroom price includes GST, shared equally as CGST and SGST. */
-export function gstBreakdown(price: number, rate: number) {
-  const round = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
-  const taxable = round(price / (1 + rate / 100))
-  const gst = round(price - taxable)
-  const cgst = round(gst / 2)
-  return { taxable, cgst, sgst: round(gst - cgst) }
-}

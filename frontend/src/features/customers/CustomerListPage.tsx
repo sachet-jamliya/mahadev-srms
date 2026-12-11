@@ -5,6 +5,7 @@ import { formatDate, humanize } from '../../lib/format'
 import type { InvoiceLink } from '../invoices/types'
 import { useInvoicesByCustomers } from '../invoices/api'
 import { DownloadInvoiceLink } from '../invoices/DownloadInvoiceLink'
+import { InvoiceCopyLinks } from '../invoices/InvoiceCopyLinks'
 import { useInsuranceCopiesByCustomers } from '../vehicles/api'
 import type { InsuranceCopyLink } from '../vehicles/types'
 import { useCustomers } from './api'
@@ -167,26 +168,24 @@ export function CustomerListPage() {
   )
 }
 
-/** Latest issued invoice to download; with several, a link to see them all. */
+/** Both copies (RTO and customer) of the latest issued invoice; with several, a link to see them all. */
 function InvoiceCell({ customerId, links, loading }: { customerId: number; links?: InvoiceLink[]; loading: boolean }) {
   if (loading) return <span className="text-xs text-slate-400">…</span>
   if (!links?.length) return <span className="text-slate-400">—</span>
   const [latest] = links
   return (
     <div className="flex flex-col items-start gap-1">
-      <div className="flex items-center gap-2">
-        <DownloadInvoiceLink pdfUrl={latest.pdfUrl} label={links.length > 1 ? 'Latest' : 'Download'} />
-        <a href={`${latest.pdfUrl}?inline=true`} target="_blank" rel="noreferrer" className="text-xs text-slate-600 hover:underline">
-          View
-        </a>
-        {links.length > 1 && (
-          <Link to={`/invoices?customerId=${customerId}`} className="text-xs text-brand-700 hover:underline">
-            All {links.length}
-          </Link>
-        )}
-      </div>
+      <InvoiceCopyLinks rtoPdfUrl={latest.rtoPdfUrl} customerPdfUrl={latest.customerPdfUrl} />
       <span className="text-xs tabular-nums text-slate-500" title={latest.modelName}>
         {latest.invoiceNumber}
+        {links.length > 1 && (
+          <>
+            {' · '}
+            <Link to={`/invoices?customerId=${customerId}`} className="text-brand-700 hover:underline">
+              All {links.length}
+            </Link>
+          </>
+        )}
       </span>
     </div>
   )
