@@ -11,6 +11,7 @@ import com.mahadev.srms.customer.entity.RelationType;
 import com.mahadev.srms.customer.repository.CustomerAddressRepository;
 import com.mahadev.srms.customer.service.CustomerActivityService;
 import com.mahadev.srms.customer.service.CustomerService;
+import com.mahadev.srms.invoice.dto.InvoiceCopy;
 import com.mahadev.srms.invoice.dto.InvoiceLink;
 import com.mahadev.srms.invoice.dto.InvoiceRequest;
 import com.mahadev.srms.invoice.dto.InvoiceResponse;
@@ -44,6 +45,9 @@ import static com.mahadev.srms.invoice.service.InvoiceMath.money;
 @Service
 @RequiredArgsConstructor
 public class InvoiceService {
+
+    /** GST on electric vehicles; the ex-showroom price includes it. */
+    static final BigDecimal GST_RATE_ELECTRIC_VEHICLE = new BigDecimal("5.00");
 
     private final InvoiceRepository invoiceRepository;
     private final InvoiceSequenceRepository sequenceRepository;
@@ -79,7 +83,7 @@ public class InvoiceService {
 
         activityService.record(vehicle.getCustomer(), ActivityType.INVOICE_GENERATED,
                 "Invoice " + invoice.getInvoiceNumber() + " issued for " + invoice.getModelName()
-                        + " (Rs. " + invoice.getGrandTotal().toPlainString() + ")", "INVOICE", invoice.getId());
+                        + " (on-road Rs. " + invoice.getGrandTotal().toPlainString() + ")", "INVOICE", invoice.getId());
         return toResponse(invoice);
     }
 
@@ -103,13 +107,14 @@ public class InvoiceService {
     }
 
     @Transactional(readOnly = true)
-    public byte[] pdf(Long invoiceId) {
-        return pdfRenderer.render(find(invoiceId));
+    public byte[] pdf(Long invoiceId, InvoiceCopy copy) {
+        return pdfRenderer.render(find(invoiceId), copy);
     }
 
+    /** e.g. MEV-2026-27-0001-RTO.pdf */
     @Transactional(readOnly = true)
-    public String fileName(Long invoiceId) {
-        return find(invoiceId).getInvoiceNumber().replace('/', '-') + ".pdf";
+    public String fileName(Long invoiceId, InvoiceCopy copy) {
+        return find(invoiceId).getInvoiceNumber().replace('/', '-') + "-" + copy.fileSuffix() + ".pdf";
     }
 
     @Transactional(readOnly = true)
@@ -136,7 +141,8 @@ public class InvoiceService {
                 .stream()
                 .collect(Collectors.groupingBy(i -> i.getCustomer().getId(), LinkedHashMap::new,
                         Collectors.mapping(i -> new InvoiceLink(i.getId(), i.getInvoiceNumber(), i.getInvoiceDate(),
-                                i.getModelName(), i.getGrandTotal(), pdfUrl(i)), Collectors.toList())));
+                                i.getModelName(), i.getGrandTotal(), pdfUrl(i, InvoiceCopy.RTO),
+                                pdfUrl(i, InvoiceCopy.CUSTOMER)), Collectors.toList())));
     }
 
     @Transactional(readOnly = true)
@@ -218,32 +224,30 @@ public class InvoiceService {
         invoice.setMotorPowerWatts(v.getMotorPowerWatts());
         invoice.setVehicleWarrantyUntil(v.getVehicleWarrantyUntil());
         invoice.setBatteryWarrantyUntil(v.getBatteryWarrantyUntil());
+        invoice.setInsurancePolicyNumber(v.getInsurancePolicyNumber());
     }
 
+    /**
+     * Only the two prices are entered. GST is worked out from the ex-showroom price (kept for the records, not
+     * printed); the other charges are 0 and the grand total is the on-road price.
+     */
     private static void applyAmounts(Invoice invoice, InvoiceRequest r) {
         BigDecimal price = money(r.exShowroomPrice());
-        BigDecimal rate = r.gstRate().setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal rate = GST_RATE_ELECTRIC_VEHICLE;
         BigDecimal taxable = InvoiceMath.taxableValue(price, rate);
         BigDecimal gst = price.subtract(taxable);
         BigDecimal cgst = gst.divide(BigDecimal.valueOf(2), 2, java.math.RoundingMode.HALF_UP);
-        BigDecimal registration = money(r.registrationCharges());
-        BigDecimal insurance = money(r.insuranceAmount());
-        BigDecimal accessories = money(r.accessoriesAmount());
-        BigDecimal discount = money(r.discount());
-        BigDecimal beforeDiscount = price.add(registration).add(insurance).add(accessories);
-        if (discount.compareTo(beforeDiscount) > 0) {
-            throw new BusinessRuleException("Discount cannot be more than the invoice amount (Rs. " + beforeDiscount.toPlainString() + ")");
-        }
         invoice.setExShowroomPrice(price);
         invoice.setGstRate(rate);
         invoice.setTaxableValue(taxable);
         invoice.setCgstAmount(cgst);
         invoice.setSgstAmount(gst.subtract(cgst));
-        invoice.setRegistrationCharges(registration);
-        invoice.setInsuranceAmount(insurance);
-        invoice.setAccessoriesAmount(accessories);
-        invoice.setDiscount(discount);
-        invoice.setGrandTotal(beforeDiscount.subtract(discount));
+        invoice.setRegistrationCharges(BigDecimal.ZERO);
+        invoice.setInsuranceAmount(BigDecimal.ZERO);
+        invoice.setAccessoriesAmount(BigDecimal.ZERO);
+        invoice.setDiscount(BigDecimal.ZERO);
+        invoice.setOnRoadPrice(money(r.onRoadPrice()));
+        invoice.setGrandTotal(invoice.getOnRoadPrice());
     }
 
     private static String formatAddress(CustomerAddress a) {
@@ -260,8 +264,8 @@ public class InvoiceService {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    static String pdfUrl(Invoice i) {
-        return "/api/invoices/" + i.getId() + "/pdf";
+    static String pdfUrl(Invoice i, InvoiceCopy copy) {
+        return "/api/invoices/" + i.getId() + "/pdf?copy=" + copy.name();
     }
 
     static InvoiceResponse toResponse(Invoice i) {
@@ -274,7 +278,7 @@ public class InvoiceService {
                 i.getBatteryDescription(), i.getMotorPowerWatts(), i.getVehicleWarrantyUntil(), i.getBatteryWarrantyUntil(),
                 i.getExShowroomPrice(), i.getGstRate(), i.getTaxableValue(), i.getCgstAmount(), i.getSgstAmount(),
                 i.getRegistrationCharges(), i.getInsuranceAmount(), i.getAccessoriesAmount(), i.getDiscount(),
-                i.getGrandTotal(), i.getPaymentMode(), i.getRemarks(), i.getCancelledAt(), i.getCancelReason(),
-                pdfUrl(i), i.getCreatedAt());
+                i.getGrandTotal(), i.customerPrice(), i.getPaymentMode(), i.getRemarks(), i.getCancelledAt(),
+                i.getCancelReason(), pdfUrl(i, InvoiceCopy.RTO), pdfUrl(i, InvoiceCopy.CUSTOMER), i.getCreatedAt());
     }
 }

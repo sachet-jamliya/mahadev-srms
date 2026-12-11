@@ -5,7 +5,7 @@ import { formatDate } from '../../lib/format'
 import { useCustomer } from '../customers/api'
 import { formatRupees } from '../vehicles/labels'
 import { useInvoices } from './api'
-import { DownloadInvoiceLink } from './DownloadInvoiceLink'
+import { InvoiceCopyLinks } from './InvoiceCopyLinks'
 import type { InvoiceStatus } from './types'
 
 const PAGE_SIZE = 20
@@ -90,7 +90,7 @@ export function InvoiceListPage() {
                 <th className="px-4 py-3">Invoice</th>
                 <th className="px-4 py-3">Customer</th>
                 <th className="hidden px-4 py-3 md:table-cell">Scooter</th>
-                <th className="px-4 py-3 text-right">Total</th>
+                <th className="px-4 py-3 text-right">On-road price</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3" />
               </tr>
@@ -130,12 +130,12 @@ export function InvoiceListPage() {
                     </Link>
                     <p className="text-xs text-slate-500">{inv.registrationNumber ?? inv.chassisNumber}</p>
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums">{formatRupees(inv.grandTotal)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{formatRupees(inv.onRoadPrice)}</td>
                   <td className="px-4 py-3">
                     <Badge tone={inv.status === 'ISSUED' ? 'green' : 'slate'}>{inv.status === 'ISSUED' ? 'Issued' : 'Cancelled'}</Badge>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-right">
-                    <DownloadInvoiceLink pdfUrl={inv.pdfUrl} />
+                    <InvoiceCopyLinks rtoPdfUrl={inv.rtoPdfUrl} customerPdfUrl={inv.customerPdfUrl} className="items-end" />
                   </td>
                 </tr>
               ))}

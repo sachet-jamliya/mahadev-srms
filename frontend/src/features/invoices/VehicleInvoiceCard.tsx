@@ -3,7 +3,7 @@ import { Badge, Button, Card, ErrorBanner, Spinner } from '../../components/ui'
 import { formatDate } from '../../lib/format'
 import { formatRupees } from '../vehicles/labels'
 import { useCancelInvoice, useVehicleInvoices } from './api'
-import { DownloadInvoiceLink } from './DownloadInvoiceLink'
+import { InvoiceCopyLinks } from './InvoiceCopyLinks'
 
 /** Invoice section on a scooter's page: issue, download, view or cancel. */
 export function VehicleInvoiceCard({ customerId, vehicleId }: { customerId: number; vehicleId: number }) {
@@ -48,16 +48,13 @@ export function VehicleInvoiceCard({ customerId, vehicleId }: { customerId: numb
                 <Badge tone={inv.status === 'ISSUED' ? 'green' : 'slate'}>{inv.status === 'ISSUED' ? 'Issued' : 'Cancelled'}</Badge>
               </div>
               <p className="text-xs text-slate-500">
-                {formatDate(inv.invoiceDate)} · {formatRupees(inv.grandTotal)}
+                {formatDate(inv.invoiceDate)} · Ex-showroom {formatRupees(inv.exShowroomPrice)} · On-road {formatRupees(inv.onRoadPrice)}
                 {inv.paymentMode ? ` · ${inv.paymentMode}` : ''}
                 {inv.cancelReason ? ` · Cancelled: ${inv.cancelReason}` : ''}
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <a href={`${inv.pdfUrl}?inline=true`} target="_blank" rel="noreferrer" className="text-xs text-slate-600 hover:underline">
-                View
-              </a>
-              <DownloadInvoiceLink pdfUrl={inv.pdfUrl} />
+              <InvoiceCopyLinks rtoPdfUrl={inv.rtoPdfUrl} customerPdfUrl={inv.customerPdfUrl} />
               {inv.status === 'ISSUED' && (
                 <Button variant="ghost" className="text-xs text-red-600" onClick={() => onCancel(inv.id, inv.invoiceNumber)} disabled={cancel.isPending}>
                   Cancel invoice

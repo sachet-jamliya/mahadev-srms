@@ -2,6 +2,7 @@ package com.mahadev.srms.invoice.controller;
 
 import com.mahadev.srms.common.web.PageResponse;
 import com.mahadev.srms.invoice.dto.InvoiceCancelRequest;
+import com.mahadev.srms.invoice.dto.InvoiceCopy;
 import com.mahadev.srms.invoice.dto.InvoiceLink;
 import com.mahadev.srms.invoice.dto.InvoiceRequest;
 import com.mahadev.srms.invoice.dto.InvoiceResponse;
@@ -77,12 +78,17 @@ public class InvoiceController {
         return invoiceService.get(invoiceId);
     }
 
-    /** The invoice as a PDF; {@code inline=true} opens it in the browser instead of downloading. */
+    /**
+     * One printed copy of the invoice as a PDF: {@code copy=RTO} (ex-showroom price) or {@code CUSTOMER} (on-road
+     * price, the default). {@code inline=true} opens it in the browser instead of downloading.
+     */
     @GetMapping("/api/invoices/{invoiceId}/pdf")
-    public ResponseEntity<byte[]> pdf(@PathVariable Long invoiceId, @RequestParam(defaultValue = "false") boolean inline) {
-        byte[] pdf = invoiceService.pdf(invoiceId);
+    public ResponseEntity<byte[]> pdf(@PathVariable Long invoiceId,
+                                      @RequestParam(defaultValue = "CUSTOMER") InvoiceCopy copy,
+                                      @RequestParam(defaultValue = "false") boolean inline) {
+        byte[] pdf = invoiceService.pdf(invoiceId, copy);
         ContentDisposition disposition = (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
-                .filename(invoiceService.fileName(invoiceId)).build();
+                .filename(invoiceService.fileName(invoiceId, copy)).build();
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())

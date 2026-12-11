@@ -1,6 +1,7 @@
 package com.mahadev.srms.invoice.service;
 
 import com.mahadev.srms.invoice.config.ShowroomProperties;
+import com.mahadev.srms.invoice.dto.InvoiceCopy;
 import com.mahadev.srms.invoice.entity.Invoice;
 import com.mahadev.srms.invoice.entity.InvoiceStatus;
 import lombok.RequiredArgsConstructor;
@@ -32,13 +33,13 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
-/** Draws an A4 tax invoice. The built-in PDF fonts have no ₹ sign, so amounts are printed as "Rs.". */
+/**
+ * Draws an A4 vehicle purchase bill in one of two copies: the RTO copy shows the ex-showroom price (incl. GST), the
+ * customer copy the on-road price. The built-in PDF fonts have no ₹ sign, so amounts are printed as "Rs.".
+ */
 @Component
 @RequiredArgsConstructor
 public class InvoicePdfRenderer {
-
-    /** HSN code for electric motorcycles and scooters. */
-    static final String HSN_ELECTRIC_SCOOTER = "8711 60";
 
     private static final Color BRAND = new Color(5, 150, 105);
     private static final Color GREY = new Color(100, 116, 139);
@@ -57,30 +58,32 @@ public class InvoicePdfRenderer {
 
     private final ShowroomProperties showroom;
 
-    public byte[] render(Invoice inv) {
+    public byte[] render(Invoice inv, InvoiceCopy copy) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Document doc = new Document(PageSize.A4, 36, 36, 32, 32);
         PdfWriter writer = PdfWriter.getInstance(doc, out);
-        doc.addTitle("Invoice " + inv.getInvoiceNumber());
+        doc.addTitle("Vehicle purchase bill " + inv.getInvoiceNumber() + " (" + copy.label() + ")");
         doc.addAuthor(showroom.name());
         doc.open();
         if (inv.getStatus() == InvoiceStatus.CANCELLED) {
             watermark(writer.getDirectContentUnder(), "CANCELLED");
         }
 
-        doc.add(header(inv));
+        doc.add(header(inv, copy));
         doc.add(billTo(inv));
         doc.add(section("Vehicle details"));
         doc.add(vehicle(inv));
         doc.add(section("Amount"));
-        doc.add(amounts(inv));
-        Paragraph words = new Paragraph(InvoiceMath.rupeesInWords(inv.getGrandTotal()), BOLD);
+        BigDecimal price = copy == InvoiceCopy.RTO ? inv.getExShowroomPrice() : inv.customerPrice();
+        doc.add(amount(inv, copy, price));
+        Paragraph words = new Paragraph(InvoiceMath.rupeesInWords(price), BOLD);
         words.setSpacingBefore(4);
         doc.add(words);
         doc.add(extras(inv));
         doc.add(signatures());
-        Paragraph footer = new Paragraph("This is a computer-generated invoice. Ex-showroom price is inclusive of GST. "
-                + "Registration, insurance and accessories are charged as shown.", SMALL);
+        Paragraph footer = new Paragraph(copy == InvoiceCopy.RTO
+                ? "This is a computer-generated bill. The ex-showroom price is inclusive of GST."
+                : "This is a computer-generated bill. The on-road price is the total amount payable for the vehicle.", SMALL);
         footer.setSpacingBefore(10);
         footer.setAlignment(Element.ALIGN_CENTER);
         doc.add(footer);
@@ -88,7 +91,7 @@ public class InvoicePdfRenderer {
         return out.toByteArray();
     }
 
-    private PdfPTable header(Invoice inv) {
+    private PdfPTable header(Invoice inv, InvoiceCopy copy) {
         PdfPTable t = table(new float[]{15, 49, 36});
         PdfPCell logo = cell();
         logo.setPaddingRight(8);
@@ -111,9 +114,13 @@ public class InvoicePdfRenderer {
         t.addCell(seller);
 
         PdfPCell meta = cell();
-        Paragraph title = new Paragraph("TAX INVOICE", new Font(Font.HELVETICA, 14, Font.BOLD));
+        Paragraph title = new Paragraph("VEHICLE PURCHASE BILL", new Font(Font.HELVETICA, 13, Font.BOLD));
         title.setAlignment(Element.ALIGN_RIGHT);
         meta.addElement(title);
+        Paragraph copyLabel = new Paragraph(copy.label().toUpperCase(Locale.ROOT), new Font(Font.HELVETICA, 9, Font.BOLD, BRAND));
+        copyLabel.setAlignment(Element.ALIGN_RIGHT);
+        copyLabel.setSpacingAfter(2);
+        meta.addElement(copyLabel);
         meta.addElement(right("Invoice no: ", inv.getInvoiceNumber()));
         meta.addElement(right("Date: ", inv.getInvoiceDate().format(DATE)));
         meta.addElement(right("Customer code: ", inv.getCustomerCode()));
@@ -150,9 +157,6 @@ public class InvoicePdfRenderer {
         buyer.addElement(new Paragraph(inv.getBillingAddress() == null ? "Address not recorded" : inv.getBillingAddress(), TEXT));
         buyer.addElement(new Paragraph(join("  |  ", "Mobile: " + inv.getCustomerMobile(),
                 inv.getCustomerEmail() == null ? null : "Email: " + inv.getCustomerEmail()), TEXT));
-        if (inv.getCustomerGstin() != null) {
-            buyer.addElement(new Paragraph("GSTIN: " + inv.getCustomerGstin(), BOLD));
-        }
         t.addCell(buyer);
 
         PdfPCell supply = boxed();
@@ -168,41 +172,41 @@ public class InvoicePdfRenderer {
     private PdfPTable vehicle(Invoice inv) {
         PdfPTable t = table(new float[]{18, 32, 18, 32});
         pair(t, "Model", inv.getModelName(), "Colour", inv.getColor());
-        pair(t, "Category", "NON_RTO".equals(inv.getVehicleCategory()) ? "Non-RTO" : "RTO",
-                "Manufacture year", inv.getManufactureYear() == null ? null : String.valueOf(inv.getManufactureYear()));
+        pair(t, "Category", "NON_RTO".equals(inv.getVehicleCategory()) ? "Non-RTO" : "RTO", "Motor power",
+                inv.getMotorPowerWatts() == null ? null : inv.getMotorPowerWatts() + " W");
         pair(t, "Chassis no. (VIN)", inv.getChassisNumber(), "Motor no.", inv.getMotorNumber());
         pair(t, "Battery no.", inv.getBatteryNumber(), "Charger no.", inv.getChargerNumber());
-        pair(t, "Battery", inv.getBatteryDescription(), "Motor power",
-                inv.getMotorPowerWatts() == null ? null : inv.getMotorPowerWatts() + " W");
-        pair(t, "Registration no.", "NON_RTO".equals(inv.getVehicleCategory()) ? "Not required (Non-RTO)" : inv.getRegistrationNumber(),
-                "HSN code", HSN_ELECTRIC_SCOOTER);
+        pair(t, "Battery", inv.getBatteryDescription(), "Insurance policy no.", inv.policyNumber());
         return t;
     }
 
-    private PdfPTable amounts(Invoice inv) {
+    /**
+     * RTO copy: the GST split (taxable value, CGST, SGST) adding up to the ex-showroom price.
+     * Customer copy: the on-road price only.
+     */
+    private PdfPTable amount(Invoice inv, InvoiceCopy copy, BigDecimal price) {
         PdfPTable t = table(new float[]{70, 30});
-        String rate = inv.getGstRate().stripTrailingZeros().toPlainString();
-        String half = inv.getGstRate().divide(BigDecimal.valueOf(2)).stripTrailingZeros().toPlainString();
         amountHeader(t);
-        amountRow(t, "Ex-showroom price of " + inv.getModelName() + " (incl. GST " + rate + "%)", inv.getExShowroomPrice(), BOLD);
-        amountRow(t, "      Taxable value", inv.getTaxableValue(), SMALL);
-        amountRow(t, "      CGST @ " + half + "%", inv.getCgstAmount(), SMALL);
-        amountRow(t, "      SGST @ " + half + "%", inv.getSgstAmount(), SMALL);
-        optionalRow(t, "Registration / RTO charges", inv.getRegistrationCharges());
-        optionalRow(t, "Insurance", inv.getInsuranceAmount());
-        optionalRow(t, "Accessories", inv.getAccessoriesAmount());
-        if (inv.getDiscount().signum() > 0) {
-            amountRow(t, "Less: discount", inv.getDiscount().negate(), TEXT);
+        String label;
+        if (copy == InvoiceCopy.RTO) {
+            String rate = inv.getGstRate().stripTrailingZeros().toPlainString();
+            String half = inv.getGstRate().divide(BigDecimal.valueOf(2)).stripTrailingZeros().toPlainString();
+            amountRow(t, "Taxable value of " + inv.getModelName(), inv.getTaxableValue(), TEXT);
+            amountRow(t, "CGST @ " + half + "%", inv.getCgstAmount(), TEXT);
+            amountRow(t, "SGST @ " + half + "%", inv.getSgstAmount(), TEXT);
+            label = "Ex-showroom price (incl. GST " + rate + "%)";
+        } else {
+            label = "On-road price of " + inv.getModelName();
         }
-        PdfPCell label = cell(new Phrase("GRAND TOTAL", BIG_BOLD));
-        label.setBackgroundColor(SHADE);
-        label.setPadding(6);
-        PdfPCell value = cell(new Phrase(rupees(inv.getGrandTotal()), BIG_BOLD));
-        value.setBackgroundColor(SHADE);
-        value.setPadding(6);
-        value.setHorizontalAlignment(Element.ALIGN_RIGHT);
-        t.addCell(label);
-        t.addCell(value);
+        PdfPCell l = cell(new Phrase(label, BIG_BOLD));
+        l.setBackgroundColor(SHADE);
+        l.setPadding(6);
+        PdfPCell v = cell(new Phrase(rupees(price), BIG_BOLD));
+        v.setBackgroundColor(SHADE);
+        v.setPadding(6);
+        v.setHorizontalAlignment(Element.ALIGN_RIGHT);
+        t.addCell(l);
+        t.addCell(v);
         return t;
     }
 
@@ -337,12 +341,6 @@ public class InvoicePdfRenderer {
         v.setHorizontalAlignment(Element.ALIGN_RIGHT);
         t.addCell(l);
         t.addCell(v);
-    }
-
-    private static void optionalRow(PdfPTable t, String label, BigDecimal amount) {
-        if (amount != null && amount.signum() > 0) {
-            amountRow(t, label, amount, TEXT);
-        }
     }
 
     private static Paragraph right(String label, String value) {

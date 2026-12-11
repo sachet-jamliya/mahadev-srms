@@ -81,8 +81,12 @@ public class Invoice extends BaseEntity {
     private Integer motorPowerWatts;
     private LocalDate vehicleWarrantyUntil;
     private LocalDate batteryWarrantyUntil;
+    /** The scooter's insurance policy number when the invoice was issued; null on older invoices. */
+    @Column(length = 60) private String insurancePolicyNumber;
 
     // Amounts (rupees). The ex-showroom price includes GST; taxable value and CGST/SGST are worked out from it.
+    // Since the RTO/customer copies, only the ex-showroom and on-road prices are entered: the other charges stay 0
+    // and the grand total is the on-road price. Older invoices keep their itemised charges.
     @Column(nullable = false, precision = 12, scale = 2) private BigDecimal exShowroomPrice;
     @Column(nullable = false, precision = 5, scale = 2) private BigDecimal gstRate;
     @Column(nullable = false, precision = 12, scale = 2) private BigDecimal taxableValue;
@@ -93,10 +97,22 @@ public class Invoice extends BaseEntity {
     @Column(nullable = false, precision = 12, scale = 2) private BigDecimal accessoriesAmount = BigDecimal.ZERO;
     @Column(nullable = false, precision = 12, scale = 2) private BigDecimal discount = BigDecimal.ZERO;
     @Column(nullable = false, precision = 12, scale = 2) private BigDecimal grandTotal;
+    /** On-road price agreed with the customer, printed on the customer copy. Null on invoices issued before it existed. */
+    @Column(precision = 12, scale = 2) private BigDecimal onRoadPrice;
 
     @Column(length = 30) private String paymentMode;
     @Column(length = 500) private String remarks;
 
     private Instant cancelledAt;
     @Column(length = 300) private String cancelReason;
+
+    /** Policy number printed on the bills: as issued, or for older invoices the scooter's current one. */
+    public String policyNumber() {
+        return insurancePolicyNumber != null ? insurancePolicyNumber : vehicle.getInsurancePolicyNumber();
+    }
+
+    /** The customer copy's price: the on-road price, or for older invoices their grand total. */
+    public BigDecimal customerPrice() {
+        return onRoadPrice != null ? onRoadPrice : grandTotal;
+    }
 }
