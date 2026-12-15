@@ -1,5 +1,5 @@
 import { formatDate } from '../../lib/format'
-import type { BatteryType, SpeedMode, Vehicle, VehicleCategory, VehicleStatus } from './types'
+import type { BatteryType, SoldBy, SpeedMode, Vehicle, VehicleCategory, VehicleStatus } from './types'
 
 export const CATEGORY_LABELS: Record<VehicleCategory, string> = {
   RTO: 'RTO',
@@ -23,6 +23,11 @@ export const STATUS_LABELS: Record<VehicleStatus, string> = {
   ACTIVE: 'With customer',
   TRANSFERRED: 'Transferred',
   SCRAPPED: 'Scrapped',
+}
+
+export const SOLD_BY_LABELS: Record<SoldBy, string> = {
+  MAHADEV_EV: 'Sold by Mahadev EV',
+  OUTSIDE: 'Outside',
 }
 
 export function vehicleTitle(v: Pick<Vehicle, 'modelName'>) {

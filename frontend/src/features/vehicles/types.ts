@@ -4,6 +4,8 @@ export type VehicleCategory = 'RTO' | 'NON_RTO'
 export type SpeedMode = 'ECONOMY' | 'CITY' | 'POWER'
 export type BatteryType = 'LITHIUM_ION' | 'LFP' | 'LEAD_ACID' | 'OTHER'
 export type VehicleStatus = 'ACTIVE' | 'TRANSFERRED' | 'SCRAPPED'
+/** Who sold the scooter; the workshop also services Ampere scooters bought elsewhere. */
+export type SoldBy = 'MAHADEV_EV' | 'OUTSIDE'
 
 export interface VehicleOwner {
   id: number
@@ -48,6 +50,7 @@ export interface Vehicle {
   insuranceCopy: InsuranceCopy | null
   status: VehicleStatus
   remarks: string | null
+  soldBy: SoldBy
   createdAt: string
   updatedAt: string
 }

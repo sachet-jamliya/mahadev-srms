@@ -10,6 +10,9 @@ import com.mahadev.srms.customer.entity.CustomerStatus;
 import com.mahadev.srms.customer.service.CustomerActivityService;
 import com.mahadev.srms.customer.service.CustomerService;
 import com.mahadev.srms.customer.service.DocumentStorageService;
+import com.mahadev.srms.invoice.entity.InvoiceStatus;
+import com.mahadev.srms.invoice.repository.InvoiceRepository;
+import com.mahadev.srms.workshop.repository.ServiceJobRepository;
 import com.mahadev.srms.vehicle.dto.VehicleRequest;
 import com.mahadev.srms.vehicle.dto.VehicleResponse;
 import com.mahadev.srms.vehicle.entity.CustomerVehicle;
@@ -39,6 +42,8 @@ public class CustomerVehicleService {
     private final CustomerActivityService activityService;
     private final VehicleModelService modelService;
     private final DocumentStorageService storage;
+    private final InvoiceRepository invoiceRepository;
+    private final ServiceJobRepository serviceJobRepository;
 
     @Transactional(readOnly = true)
     public List<VehicleResponse> list(Long customerId) {
@@ -79,6 +84,9 @@ public class CustomerVehicleService {
     @Transactional
     public void delete(Long customerId, Long vehicleId) {
         CustomerVehicle vehicle = find(customerId, vehicleId);
+        if (serviceJobRepository.existsByVehicleId(vehicleId)) {
+            throw new BusinessRuleException("This scooter has service jobs, so it cannot be removed; mark it transferred or scrapped instead");
+        }
         vehicleRepository.delete(vehicle);
         if (vehicle.getInsuranceCopyStoredName() != null) {
             VehicleInsuranceCopyService.deleteAfterCommit(storage, vehicle.getInsuranceCopyStoredName());
@@ -132,6 +140,12 @@ public class CustomerVehicleService {
             throw new BusinessRuleException("Delivery date cannot be before the purchase date");
         }
 
+        CustomerVehicle.SoldBy soldBy = r.soldBy() == null ? CustomerVehicle.SoldBy.MAHADEV_EV : r.soldBy();
+        if (soldBy == CustomerVehicle.SoldBy.OUTSIDE && v.getId() != null
+                && invoiceRepository.existsByVehicleIdAndStatus(v.getId(), InvoiceStatus.ISSUED)) {
+            throw new BusinessRuleException("This scooter has an invoice from Mahadev EV, so it cannot be marked as bought outside");
+        }
+
         VehicleModel model = modelService.getEntity(r.vehicleModelId());
         boolean sameAsBefore = v.getVehicleModel() != null && v.getVehicleModel().getId().equals(model.getId());
         if (!model.isActive() && !sameAsBefore) {
@@ -170,6 +184,7 @@ public class CustomerVehicleService {
         v.setInsuranceValidUntil(r.insuranceValidUntil());
         v.setStatus(r.status() == null ? VehicleStatus.ACTIVE : r.status());
         v.setRemarks(VehicleMapper.clean(r.remarks()));
+        v.setSoldBy(soldBy);
     }
 
     /** Upper-cases and drops spaces/hyphens so the same number always matches. */
