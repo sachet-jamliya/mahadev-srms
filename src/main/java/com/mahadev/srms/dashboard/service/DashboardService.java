@@ -14,7 +14,11 @@ import com.mahadev.srms.dashboard.dto.DashboardResponse.ModelSales;
 import com.mahadev.srms.dashboard.dto.DashboardResponse.MonthSales;
 import com.mahadev.srms.dashboard.dto.DashboardResponse.Period;
 import com.mahadev.srms.dashboard.dto.DashboardResponse.RecentActivity;
+import com.mahadev.srms.dashboard.dto.DashboardResponse.JobItem;
+import com.mahadev.srms.dashboard.dto.DashboardResponse.Workshop;
 import com.mahadev.srms.invoice.entity.InvoiceStatus;
+import com.mahadev.srms.workshop.config.WorkshopProperties;
+import com.mahadev.srms.workshop.entity.ServiceJob;
 import com.mahadev.srms.vehicle.entity.CustomerVehicle;
 import com.mahadev.srms.vehicle.entity.VehicleStatus;
 import jakarta.persistence.EntityManager;
@@ -30,7 +34,11 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -57,6 +65,7 @@ public class DashboardService {
     private static final List<DocumentType> PAN = List.of(DocumentType.PAN, DocumentType.PAN_FRONT);
 
     private final EntityManager em;
+    private final WorkshopProperties workshopProperties;
     private final Clock clock = Clock.system(SHOWROOM_TIME);
 
     public DashboardResponse dashboard(DashboardRange range) {
@@ -72,7 +81,8 @@ public class DashboardService {
                 "%d-%02d".formatted(fyStart.getYear(), (fyStart.getYear() + 1) % 100),
                 monthlySales(fyStart),
                 topModels(fyStart, today),
-                recentActivity());
+                recentActivity(),
+                workshop(today, period, previous));
     }
 
     // ---- periods -------------------------------------------------------------------------------------------
@@ -111,8 +121,11 @@ public class DashboardService {
     private Kpis kpis(Period period, Period previous) {
         Object[] now = sales(period);
         Object[] before = sales(previous);
-        long onRoad = em.createQuery("select count(v) from CustomerVehicle v where v.status = :active", Long.class)
+        long onRoad = em.createQuery("""
+                        select count(v) from CustomerVehicle v
+                        where v.status = :active and (v.soldBy is null or v.soldBy <> :outside)""", Long.class)
                 .setParameter("active", VehicleStatus.ACTIVE)
+                .setParameter("outside", CustomerVehicle.SoldBy.OUTSIDE)
                 .getSingleResult();
         return new Kpis((Long) now[0], (Long) before[0], (BigDecimal) now[1], (BigDecimal) before[1],
                 newCustomers(period), newCustomers(previous), onRoad);
@@ -186,6 +199,118 @@ public class DashboardService {
                 .toList();
     }
 
+    // ---- workshop ------------------------------------------------------------------------------------------
+
+    private static final EnumSet<ServiceJob.Status> IN_WORKSHOP =
+            EnumSet.of(ServiceJob.Status.OPEN, ServiceJob.Status.IN_PROGRESS, ServiceJob.Status.READY);
+    private static final EnumSet<ServiceJob.Status> WORKING = EnumSet.of(ServiceJob.Status.OPEN, ServiceJob.Status.IN_PROGRESS);
+    /** Jobs still being worked on after the day they were promised back (ready jobs only wait for the customer). */
+    private static final String OVERDUE_WHERE = " where j.status in :working and j.promisedDate < :today";
+    /** A free service that became due this long ago is still worth a reminder call. */
+    static final int FREE_SERVICE_OVERDUE_DAYS = 60;
+
+    private Workshop workshop(LocalDate today, Period period, Period previous) {
+        Map<ServiceJob.Status, Long> byStatus = new HashMap<>();
+        for (Object[] row : em.createQuery("select j.status, count(j) from ServiceJob j where j.status in :active group by j.status",
+                        Object[].class)
+                .setParameter("active", IN_WORKSHOP).getResultList()) {
+            byStatus.put((ServiceJob.Status) row[0], (Long) row[1]);
+        }
+
+        long overdueCount = em.createQuery("select count(j) from ServiceJob j" + OVERDUE_WHERE, Long.class)
+                .setParameter("working", WORKING).setParameter("today", today).getSingleResult();
+        List<JobItem> overdue = overdueCount == 0 ? List.of() : em.createQuery(
+                        "select j from ServiceJob j join fetch j.customer join fetch j.vehicle" + OVERDUE_WHERE
+                                + " order by j.promisedDate, j.id", ServiceJob.class)
+                .setParameter("working", WORKING).setParameter("today", today)
+                .setMaxResults(ATTENTION_ITEMS)
+                .getResultList().stream().map(DashboardService::jobItem).toList();
+
+        Object[] now = delivered(period);
+        Object[] before = delivered(previous);
+        return new Workshop(byStatus.getOrDefault(ServiceJob.Status.OPEN, 0L),
+                byStatus.getOrDefault(ServiceJob.Status.IN_PROGRESS, 0L),
+                byStatus.getOrDefault(ServiceJob.Status.READY, 0L),
+                overdueCount, overdue,
+                (Long) now[0], (Long) before[0], (BigDecimal) now[1], (BigDecimal) before[1],
+                freeServicesDue(today));
+    }
+
+    /** [jobs delivered in the period, labour + parts of those jobs (no GST)]. */
+    private Object[] delivered(Period p) {
+        Object[] labour = em.createQuery("select count(j), coalesce(sum(j.labourCharge), 0) from ServiceJob j"
+                        + " where j.status = :delivered and j.deliveredAt >= :from and j.deliveredAt < :to", Object[].class)
+                .setParameter("delivered", ServiceJob.Status.DELIVERED)
+                .setParameter("from", startOf(p.from()))
+                .setParameter("to", startOf(p.to().plusDays(1)))
+                .getSingleResult();
+        BigDecimal parts = em.createQuery("select coalesce(sum(p.amount), 0) from ServiceJobPart p"
+                        + " where p.job.status = :delivered and p.job.deliveredAt >= :from and p.job.deliveredAt < :to", BigDecimal.class)
+                .setParameter("delivered", ServiceJob.Status.DELIVERED)
+                .setParameter("from", startOf(p.from()))
+                .setParameter("to", startOf(p.to().plusDays(1)))
+                .getSingleResult();
+        return new Object[]{labour[0], ((BigDecimal) labour[1]).add(parts)};
+    }
+
+    /**
+     * Scooters sold by Mahadev EV whose next unused free service is due within the next 30 days or became due in the
+     * last 60. Scooters already in the workshop are left out.
+     */
+    private AttentionList freeServicesDue(LocalDate today) {
+        List<Integer> months = workshopProperties.freeServiceMonths();
+        if (months.isEmpty()) return new AttentionList(0, List.of());
+        LocalDate dueUntil = today.plusDays(ATTENTION_DAYS);
+        LocalDate dueSince = today.minusDays(FREE_SERVICE_OVERDUE_DAYS);
+        int maxMonths = months.stream().max(Integer::compare).orElse(0);
+        // Only scooters young enough to still have a free service due in that window.
+        List<CustomerVehicle> scooters = em.createQuery("select v from CustomerVehicle v join fetch v.customer"
+                        + " where v.status = :active and (v.soldBy is null or v.soldBy <> :outside)"
+                        + " and v.purchaseDate >= :boughtSince", CustomerVehicle.class)
+                .setParameter("active", VehicleStatus.ACTIVE)
+                .setParameter("outside", CustomerVehicle.SoldBy.OUTSIDE)
+                .setParameter("boughtSince", dueSince.minusMonths(maxMonths))
+                .getResultList();
+        if (scooters.isEmpty()) return new AttentionList(0, List.of());
+
+        Map<Long, Set<Integer>> used = new HashMap<>();
+        Set<Long> inWorkshop = new HashSet<>();
+        for (Object[] row : em.createQuery("select j.vehicle.id, j.freeServiceNumber, j.status from ServiceJob j"
+                        + " where j.vehicle.id in :ids and j.status <> :cancelled", Object[].class)
+                .setParameter("ids", scooters.stream().map(CustomerVehicle::getId).toList())
+                .setParameter("cancelled", ServiceJob.Status.CANCELLED)
+                .getResultList()) {
+            Long vehicleId = (Long) row[0];
+            if (row[1] != null) used.computeIfAbsent(vehicleId, k -> new HashSet<>()).add((Integer) row[1]);
+            if (IN_WORKSHOP.contains((ServiceJob.Status) row[2])) inWorkshop.add(vehicleId);
+        }
+
+        List<AttentionItem> due = new ArrayList<>();
+        for (CustomerVehicle v : scooters) {
+            if (inWorkshop.contains(v.getId())) continue;
+            Set<Integer> taken = used.getOrDefault(v.getId(), Set.of());
+            for (int i = 0; i < months.size(); i++) {
+                if (taken.contains(i + 1)) continue;
+                // Only the next unused free service counts.
+                LocalDate dueDate = v.getPurchaseDate().plusMonths(months.get(i));
+                if (!dueDate.isBefore(dueSince) && !dueDate.isAfter(dueUntil)) {
+                    due.add(item(v, dueDate, "Free service " + (i + 1)));
+                }
+                break;
+            }
+        }
+        due.sort(Comparator.comparing(AttentionItem::date).thenComparing(AttentionItem::vehicleId));
+        return new AttentionList(due.size(), due.stream().limit(ATTENTION_ITEMS).toList());
+    }
+
+    private static JobItem jobItem(ServiceJob j) {
+        Customer c = j.getCustomer();
+        CustomerVehicle v = j.getVehicle();
+        String number = v.getRegistrationNumber() != null ? v.getRegistrationNumber() : v.getChassisNumber();
+        return new JobItem(j.getId(), j.getJobNumber(), j.getStatus().name(), c.getId(), c.getFullName(), c.getPrimaryMobile(),
+                v.getId(), v.getModelName() + " · " + number, j.getPromisedDate());
+    }
+
     // ---- needs attention -----------------------------------------------------------------------------------
 
     private Attention attention(LocalDate today) {
@@ -227,8 +352,10 @@ public class DashboardService {
     private AttentionList notInvoiced(LocalDate boughtSince) {
         String where = """
                 from CustomerVehicle v where v.status = :active and v.purchaseDate >= :since
+                and (v.soldBy is null or v.soldBy <> :outside)
                 and not exists (select 1 from Invoice i where i.vehicle = v and i.status = :issued)""";
-        Map<String, Object> params = Map.of("since", boughtSince, "issued", InvoiceStatus.ISSUED);
+        Map<String, Object> params = Map.of("since", boughtSince, "issued", InvoiceStatus.ISSUED,
+                "outside", CustomerVehicle.SoldBy.OUTSIDE);
         return vehicleList(where, "v.purchaseDate", params, v -> item(v, v.getPurchaseDate(), "Bought"));
     }
 

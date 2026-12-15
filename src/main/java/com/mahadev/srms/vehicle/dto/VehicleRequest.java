@@ -1,6 +1,7 @@
 package com.mahadev.srms.vehicle.dto;
 
 import com.mahadev.srms.vehicle.entity.BatteryType;
+import com.mahadev.srms.vehicle.entity.CustomerVehicle;
 import com.mahadev.srms.vehicle.entity.SpeedMode;
 import com.mahadev.srms.vehicle.entity.VehicleCategory;
 import com.mahadev.srms.vehicle.entity.VehicleStatus;
@@ -44,6 +45,7 @@ public record VehicleRequest(
         @Min(1) @Max(1000) Integer rangeKm,
         @Min(1) @Max(200) Integer topSpeedKmph,
 
+        /** For a scooter bought elsewhere (service only), the approximate purchase date is enough. */
         @NotNull @PastOrPresent LocalDate purchaseDate,
         LocalDate deliveryDate,
         @Size(max = 50) String invoiceNumber,
@@ -57,6 +59,8 @@ public record VehicleRequest(
         LocalDate insuranceValidUntil,
 
         VehicleStatus status,
-        @Size(max = 1000) String remarks
+        @Size(max = 1000) String remarks,
+        /** Defaults to MAHADEV_EV. */
+        CustomerVehicle.SoldBy soldBy
 ) {
 }

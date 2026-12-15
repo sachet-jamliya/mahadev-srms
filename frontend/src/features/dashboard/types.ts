@@ -60,6 +60,32 @@ export interface RecentActivity {
   occurredAt: string
 }
 
+export interface JobItem {
+  jobId: number
+  jobNumber: string
+  status: string
+  customerId: number
+  customerName: string
+  mobile: string
+  vehicleId: number
+  vehicle: string
+  promisedDate: string | null
+}
+
+/** Workshop figures; delivered and revenue are for the chosen period (labour + parts, no GST). */
+export interface Workshop {
+  open: number
+  inProgress: number
+  ready: number
+  overdueCount: number
+  overdue: JobItem[]
+  delivered: number
+  deliveredPrevious: number
+  revenue: number
+  revenuePrevious: number
+  freeServicesDue: AttentionList
+}
+
 export interface Dashboard {
   today: string
   range: DashboardRange
@@ -71,4 +97,5 @@ export interface Dashboard {
   monthlySales: MonthSales[]
   topModels: ModelSales[]
   recentActivity: RecentActivity[]
+  service: Workshop
 }

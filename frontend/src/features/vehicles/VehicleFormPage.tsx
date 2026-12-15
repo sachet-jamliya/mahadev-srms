@@ -7,7 +7,7 @@ import { useVehicleModels } from '../vehicle-models/api'
 import type { VehicleModel } from '../vehicle-models/types'
 import { useDeleteInsuranceCopy, useSaveVehicle, useUploadInsuranceCopy, useVehicle } from './api'
 import { InsuranceCopyPicker } from './InsuranceCopyPicker'
-import { BATTERY_LABELS, CATEGORY_LABELS, SPEED_MODE_LABELS, STATUS_LABELS, vehicleTitle } from './labels'
+import { BATTERY_LABELS, CATEGORY_LABELS, SOLD_BY_LABELS, SPEED_MODE_LABELS, STATUS_LABELS, vehicleTitle } from './labels'
 import type { SpeedMode, Vehicle, VehicleCategory, VehicleInput } from './types'
 
 type TextKey = Exclude<keyof VehicleInput, 'speedModes'>
@@ -72,7 +72,7 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
 
 const GENERIC_FIELDS = SECTIONS.flatMap((s) => s.fields)
 const NUMBER_FIELDS = new Set<string>([...GENERIC_FIELDS.filter((f) => f.kind === 'number').map((f) => f.name), 'manufactureYear', 'vehicleModelId'])
-const TEXT_KEYS: TextKey[] = [...GENERIC_FIELDS.map((f) => f.name), 'vehicleModelId', 'color', 'manufactureYear', 'category', 'status', 'remarks']
+const TEXT_KEYS: TextKey[] = [...GENERIC_FIELDS.map((f) => f.name), 'vehicleModelId', 'color', 'manufactureYear', 'category', 'status', 'remarks', 'soldBy']
 const SPEED_MODES = Object.keys(SPEED_MODE_LABELS) as SpeedMode[]
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as VehicleCategory[]
 
@@ -102,6 +102,7 @@ function toForm(v?: Vehicle): FormState {
   if (!v) {
     form.category = 'RTO'
     form.status = 'ACTIVE'
+    form.soldBy = 'MAHADEV_EV'
     form.purchaseDate = today()
   }
   return form
@@ -311,6 +312,26 @@ function VehicleForm({ customerId, customerName, models, vehicle }: FormProps) {
 
       <Card title="Scooter">
         <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Sold by"
+            required
+            error={errors.soldBy}
+            className="sm:col-span-2"
+            hint={
+              form.soldBy === 'OUTSIDE'
+                ? 'Bought elsewhere, brought in for service only: no purchase bill or free services. An approximate purchase date is fine.'
+                : 'Sold by this showroom: gets the purchase bill and free services.'
+            }
+          >
+            <div className="flex flex-wrap gap-4 pt-1">
+              {(Object.keys(SOLD_BY_LABELS) as (keyof typeof SOLD_BY_LABELS)[]).map((s) => (
+                <label key={s} className="inline-flex items-center gap-2 text-sm">
+                  <input type="radio" name="soldBy" value={s} checked={form.soldBy === s} onChange={set('soldBy')} />
+                  {SOLD_BY_LABELS[s]}
+                </label>
+              ))}
+            </div>
+          </Field>
           <Field
             label="Model"
             required

@@ -356,7 +356,7 @@ public class InvoicePdfRenderer {
     }
 
     /** Indian grouping, e.g. 119900 -> "1,19,900.00" (the JDK's en-IN format groups in thousands). */
-    static String number(BigDecimal amount) {
+    public static String number(BigDecimal amount) {
         BigDecimal value = InvoiceMath.money(amount);
         String sign = value.signum() < 0 ? "-" : "";
         String[] parts = value.abs().toPlainString().split("\\.");
