@@ -13,6 +13,9 @@ import { InvoiceListPage } from '../features/invoices/InvoiceListPage'
 import { ModelFormPage } from '../features/vehicle-models/ModelFormPage'
 import { ModelListPage } from '../features/vehicle-models/ModelListPage'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
+import { NewServiceJobPage } from '../features/service/NewServiceJobPage'
+import { ServiceBoardPage } from '../features/service/ServiceBoardPage'
+import { ServiceJobPage } from '../features/service/ServiceJobPage'
 import { ChangePasswordPage } from '../features/auth/ChangePasswordPage'
 import { LoginPage } from '../features/auth/LoginPage'
 import { RequireAuth } from '../features/auth/RequireAuth'
@@ -43,7 +46,9 @@ export const router = createBrowserRouter([
       { path: 'vehicles/models/:modelId/edit', element: <ModelFormPage /> },
       { path: 'account/password', element: <ChangePasswordPage /> },
       { path: 'sales', element: <PlaceholderPage title="Sales" description="Sales will be added later." /> },
-      { path: 'service', element: <PlaceholderPage title="Service" description="Service management will be added later." /> },
+      { path: 'service', element: <ServiceBoardPage /> },
+      { path: 'service/new', element: <NewServiceJobPage /> },
+      { path: 'service/:jobId', element: <ServiceJobPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

@@ -5,7 +5,8 @@ import { formatDate, formatDateTime } from '../../lib/format'
 import { VehicleInvoiceCard } from '../invoices/VehicleInvoiceCard'
 import { useDeleteVehicle, useVehicle } from './api'
 import { InsuranceCopyRow } from './InsuranceCopyRow'
-import { BATTERY_LABELS, CATEGORY_LABELS, formatRupees, SPEED_MODE_LABELS, STATUS_LABELS, validity, vehicleTitle } from './labels'
+import { BATTERY_LABELS, CATEGORY_LABELS, formatRupees, SOLD_BY_LABELS, SPEED_MODE_LABELS, STATUS_LABELS, validity, vehicleTitle } from './labels'
+import { VehicleServiceCard } from '../service/VehicleServiceCard'
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -63,6 +64,7 @@ export function VehicleDetailPage() {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-semibold">{vehicleTitle(v)}</h1>
               <Badge tone={v.status === 'ACTIVE' ? 'green' : 'slate'}>{STATUS_LABELS[v.status]}</Badge>
+              {v.soldBy === 'OUTSIDE' && <Badge tone="blue">Outside</Badge>}
             </div>
             <p className="text-sm text-slate-500">
               {v.category === 'NON_RTO' ? 'Non-RTO' : (v.registrationNumber ?? 'Not registered yet')} · Chassis {v.chassisNumber}
@@ -89,7 +91,8 @@ export function VehicleDetailPage() {
         </div>
       )}
 
-      <VehicleInvoiceCard customerId={customerId} vehicleId={vehicleId} />
+      {v.soldBy !== 'OUTSIDE' && <VehicleInvoiceCard customerId={customerId} vehicleId={vehicleId} />}
+      <VehicleServiceCard customerId={customerId} vehicleId={vehicleId} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Scooter">
@@ -123,6 +126,7 @@ export function VehicleDetailPage() {
         </Card>
         <Card title="Purchase">
           <dl className="grid grid-cols-2 gap-4">
+            <Detail label="Sold by">{SOLD_BY_LABELS[v.soldBy]}</Detail>
             <Detail label="Purchase date">{formatDate(v.purchaseDate)}</Detail>
             <Detail label="Delivery date">{v.deliveryDate ? formatDate(v.deliveryDate) : 'Not delivered'}</Detail>
             <Detail label="Invoice number">{v.invoiceNumber}</Detail>

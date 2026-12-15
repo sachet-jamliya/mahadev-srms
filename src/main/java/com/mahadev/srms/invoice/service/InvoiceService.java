@@ -62,6 +62,9 @@ public class InvoiceService {
     public InvoiceResponse issue(Long customerId, Long vehicleId, InvoiceRequest r) {
         CustomerVehicle vehicle = vehicleRepository.findByIdAndCustomerId(vehicleId, customerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle", vehicleId));
+        if (!vehicle.soldByMahadevEv()) {
+            throw new BusinessRuleException("This scooter was bought outside, so Mahadev EV cannot issue its purchase bill");
+        }
         invoiceRepository.findByVehicleIdOrderByIdDesc(vehicleId).stream()
                 .filter(i -> i.getStatus() == InvoiceStatus.ISSUED).findFirst()
                 .ifPresent(existing -> {

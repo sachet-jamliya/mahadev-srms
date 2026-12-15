@@ -32,6 +32,14 @@ import java.util.Set;
 @NoArgsConstructor
 public class CustomerVehicle extends BaseEntity {
 
+    /** Who sold the scooter. The showroom also services Ampere scooters bought elsewhere. */
+    public enum SoldBy {
+        /** Sold by this showroom: invoiced here, gets the free services. */
+        MAHADEV_EV,
+        /** Bought elsewhere and brought in for service only. */
+        OUTSIDE
+    }
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "customer_id", nullable = false)
     private Customer customer;
@@ -40,6 +48,12 @@ public class CustomerVehicle extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "vehicle_model_id")
     private VehicleModel vehicleModel;
+
+    /** Null only on rows saved before this column existed; VehicleSoldByBackfill fills those in at start-up. */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = 12)
+    private SoldBy soldBy = SoldBy.MAHADEV_EV;
 
     @Column(name = "model", nullable = false, length = 100)
     private String modelName;
@@ -145,4 +159,8 @@ public class CustomerVehicle extends BaseEntity {
 
     @Column(length = 1000)
     private String remarks;
+
+    public boolean soldByMahadevEv() {
+        return soldBy != SoldBy.OUTSIDE;
+    }
 }

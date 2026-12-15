@@ -80,6 +80,7 @@ export function Card({ title, actions, children }: { title?: string; actions?: R
 }
 
 const BADGE_TONES = {
+  red: 'bg-red-50 text-red-700 ring-red-600/20',
   green: 'bg-brand-50 text-brand-700 ring-brand-600/20',
   slate: 'bg-slate-100 text-slate-600 ring-slate-500/20',
   blue: 'bg-sky-50 text-sky-700 ring-sky-600/20',

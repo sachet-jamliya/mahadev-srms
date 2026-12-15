@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ErrorBanner, Select, Spinner } from '../../components/ui'
 import { formatDate, formatDateTime, humanize } from '../../lib/format'
-import { useAuth } from '../auth/AuthContext'
 import { formatRupees } from '../vehicles/labels'
 import { useDashboard } from './api'
 import type { AttentionList, Dashboard, DashboardRange, MonthSales, Period } from './types'
+
+const SHOWROOM_NAME = 'Mahadev Electrical Vehicle'
 
 const RANGE_LABELS: Record<DashboardRange, string> = {
   THIS_MONTH: 'This month',
@@ -15,7 +16,8 @@ const RANGE_LABELS: Record<DashboardRange, string> = {
 
 const monthShort = new Intl.DateTimeFormat('en-IN', { month: 'short' })
 const monthLong = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' })
-const todayLong = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+const todayLong = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' })
+const timeNow = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
 
 /** "2026-04-01" -> local Date without timezone shifts. */
 function toDate(value: string): Date {
@@ -31,7 +33,7 @@ function compactRupees(value: number): string {
 }
 
 function greeting(): string {
-  const hour = new Date().getHours()
+  const hour = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date()))
   return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
 }
 
@@ -46,7 +48,6 @@ function previousLabel(range: DashboardRange, previous: Period): string {
 
 /** The home page: sales for the chosen period, things to act on, the year's trend and the latest activity. */
 export function DashboardPage() {
-  const { user } = useAuth()
   const [range, setRange] = useState<DashboardRange>('THIS_MONTH')
   const { data, isPending, isFetching, error } = useDashboard(range)
 
@@ -55,10 +56,9 @@ export function DashboardPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">
-            {greeting()}
-            {user ? `, ${user.fullName}` : ''}
+            {greeting()}, {SHOWROOM_NAME}
           </h1>
-          <p className="text-sm text-slate-500">{data ? todayLong.format(toDate(data.today)) : '\u00a0'}</p>
+          <LiveDateTime />
         </div>
         <div className="flex gap-2">
           <Select value={range} onChange={(e) => setRange(e.target.value as DashboardRange)} aria-label="Period">
@@ -91,9 +91,38 @@ export function DashboardPage() {
             <TopModels data={data} />
           </div>
           <MonthlyChart months={data.monthlySales} financialYear={data.financialYear} today={data.today} />
+          <ServiceSection data={data} />
           <ActivityFeed data={data} />
         </div>
       )}
+    </div>
+  )
+}
+
+// ---- Date and time -----------------------------------------------------------------------------------------
+
+/** Today's date and a ticking clock (showroom time), highlighted under the greeting. */
+function LiveDateTime() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return (
+    <div className="mt-2 inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-700 ring-1 ring-inset ring-brand-600/20">
+      <span className="inline-flex items-center gap-1.5">
+        <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">
+          <path fillRule="evenodd" d="M5.75 2a.75.75 0 0 1 .75.75V4h7V2.75a.75.75 0 0 1 1.5 0V4h.25A2.75 2.75 0 0 1 18 6.75v8.5A2.75 2.75 0 0 1 15.25 18H4.75A2.75 2.75 0 0 1 2 15.25v-8.5A2.75 2.75 0 0 1 4.75 4H5V2.75A.75.75 0 0 1 5.75 2Zm-1 5.5c-.69 0-1.25.56-1.25 1.25v6.5c0 .69.56 1.25 1.25 1.25h10.5c.69 0 1.25-.56 1.25-1.25v-6.5c0-.69-.56-1.25-1.25-1.25H4.75Z" clipRule="evenodd" />
+        </svg>
+        {todayLong.format(now)}
+      </span>
+      <span className="h-4 w-px bg-brand-600/30" aria-hidden="true" />
+      <span className="inline-flex items-center gap-1.5 tabular-nums">
+        <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">
+          <path fillRule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-13a.75.75 0 0 0-1.5 0v5c0 .2.08.39.22.53l3 3a.75.75 0 1 0 1.06-1.06l-2.78-2.78V5Z" clipRule="evenodd" />
+        </svg>
+        <time dateTime={now.toISOString()}>{timeNow.format(now)}</time>
+      </span>
     </div>
   )
 }
@@ -161,6 +190,140 @@ function Kpi({ label, value, title, change, vs, note, to }: {
       ) : (
         <p className="mt-0.5 text-xs text-slate-400">{note}</p>
       )}
+    </Link>
+  )
+}
+
+// ---- Service -----------------------------------------------------------------------------------------------
+
+/** Workshop at a glance: what is in, what is late, what was delivered and earned, and free services to call about. */
+function ServiceSection({ data }: { data: Dashboard }) {
+  const s = data.service
+  const vs = `vs ${previousLabel(data.range, data.previousPeriod)}`
+  const inWorkshop = s.open + s.inProgress + s.ready
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3">
+        <h2 className="text-sm font-semibold">Service</h2>
+        <div className="flex items-center gap-3 text-sm">
+          <Link to="/service" className="text-slate-500 hover:text-brand-700">
+            Service board →
+          </Link>
+          <Link to="/service/new" className="rounded-md bg-brand-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-brand-700">
+            + New service job
+          </Link>
+        </div>
+      </header>
+      <div className="grid grid-cols-2 gap-3 p-4 md:grid-cols-5">
+        <ServiceTile label="In workshop" value={String(inWorkshop)} to="/service" note={`${s.open} open · ${s.inProgress} in progress`} />
+        <ServiceTile label="Ready for pickup" value={String(s.ready)} to="/service?tab=READY" note="Call the customer" tone={s.ready ? 'green' : undefined} />
+        <ServiceTile label="Overdue" value={String(s.overdueCount)} to="/service" note="Past the promised date" tone={s.overdueCount ? 'red' : undefined} />
+        <ServiceTile label="Delivered" value={String(s.delivered)} to="/service?tab=DELIVERED" change={countChange(s.delivered, s.deliveredPrevious)} vs={vs} />
+        <ServiceTile
+          label="Service revenue"
+          value={compactRupees(s.revenue)}
+          title={formatRupees(s.revenue)}
+          to="/service?tab=DELIVERED"
+          change={percentChange(s.revenue, s.revenuePrevious)}
+          vs={vs}
+          note="Labour + parts, no GST"
+        />
+      </div>
+      <div className="grid gap-4 border-t border-slate-100 p-4 lg:grid-cols-2">
+        <div>
+          <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500">Overdue jobs</h3>
+          {s.overdue.length === 0 ? (
+            <p className="py-3 text-sm text-slate-400">No job is past its promised date.</p>
+          ) : (
+            <ul className="mt-1 divide-y divide-slate-100">
+              {s.overdue.map((j) => (
+                <li key={j.jobId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-sm">
+                  <div className="min-w-0">
+                    <Link to={`/service/${j.jobId}`} className="font-medium tabular-nums hover:text-brand-700">
+                      {j.jobNumber}
+                    </Link>
+                    <span className="text-xs text-slate-500"> · {j.customerName} · </span>
+                    <a href={`tel:${j.mobile}`} className="text-xs text-slate-500 hover:text-brand-700">
+                      {j.mobile}
+                    </a>
+                    <p className="text-xs text-slate-500">{j.vehicle}</p>
+                  </div>
+                  <span className="text-xs text-red-700">{j.promisedDate ? `Promised ${formatDate(j.promisedDate)}` : ''}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {s.overdueCount > s.overdue.length && <p className="pt-1 text-xs text-slate-500">Showing the first {s.overdue.length} of {s.overdueCount}.</p>}
+        </div>
+        <div>
+          <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Free services due <span className="normal-case tracking-normal text-slate-400">· call to book</span>
+          </h3>
+          {s.freeServicesDue.count === 0 ? (
+            <p className="py-3 text-sm text-slate-400">No free service due in the next {data.attention.windowDays} days.</p>
+          ) : (
+            <ul className="mt-1 divide-y divide-slate-100">
+              {s.freeServicesDue.items.map((item) => (
+                <li key={item.vehicleId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-sm">
+                  <div className="min-w-0">
+                    <Link to={`/customers/${item.customerId}/vehicles/${item.vehicleId}`} className="font-medium hover:text-brand-700">
+                      {item.customerName}
+                    </Link>
+                    <span className="text-xs text-slate-500"> · </span>
+                    <a href={`tel:${item.mobile}`} className="text-xs text-slate-500 hover:text-brand-700">
+                      {item.mobile}
+                    </a>
+                    <p className="text-xs text-slate-500">{item.vehicle}</p>
+                  </div>
+                  <FreeServiceDue detail={item.detail} date={item.date!} today={data.today} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {s.freeServicesDue.count > s.freeServicesDue.items.length && (
+            <p className="pt-1 text-xs text-slate-500">
+              Showing the first {s.freeServicesDue.items.length} of {s.freeServicesDue.count}.
+            </p>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function FreeServiceDue({ detail, date, today }: { detail: string; date: string; today: string }) {
+  const days = Math.round((toDate(date).getTime() - toDate(today).getTime()) / 86_400_000)
+  const when = days < 0 ? `due since ${formatDate(date)}` : days === 0 ? 'due today' : `due ${formatDate(date)} (${days} day${days === 1 ? '' : 's'})`
+  return <span className={`text-xs ${days <= 0 ? 'text-amber-800' : 'text-slate-600'}`}>{detail} {when}</span>
+}
+
+const TILE_TONES = { green: 'text-brand-700', red: 'text-red-600' }
+
+function ServiceTile({ label, value, title, note, change, vs, to, tone }: {
+  label: string
+  value: string
+  title?: string
+  note?: string
+  change?: Change
+  vs?: string
+  to: string
+  tone?: keyof typeof TILE_TONES
+}) {
+  return (
+    <Link to={to} className="rounded-lg border border-slate-200 px-3 py-2.5 transition-colors hover:border-brand-600/40">
+      <p className="text-xs font-medium text-slate-500">{label}</p>
+      <p className={`mt-1 text-xl font-semibold tabular-nums ${tone ? TILE_TONES[tone] : ''}`} title={title}>
+        {value}
+      </p>
+      {change && (
+        <p className="mt-0.5 text-xs">
+          <span className={CHANGE_COLORS[change.direction]}>
+            {CHANGE_ARROWS[change.direction]} {change.text}
+          </span>{' '}
+          <span className="text-slate-400">{vs}</span>
+        </p>
+      )}
+      {note && <p className="mt-0.5 text-xs text-slate-400">{note}</p>}
     </Link>
   )
 }

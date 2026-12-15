@@ -28,7 +28,8 @@ final class VehicleMapper {
                 v.getPurchaseDate(), v.getDeliveryDate(), v.getInvoiceNumber(), v.getExShowroomPrice(), v.getOnRoadPrice(),
                 v.getVehicleWarrantyUntil(), v.getBatteryWarrantyUntil(),
                 v.getInsuranceProvider(), v.getInsurancePolicyNumber(), v.getInsuranceValidUntil(), insuranceCopy(v),
-                v.getStatus(), v.getRemarks(), v.getCreatedAt(), v.getUpdatedAt());
+                v.getStatus(), v.getRemarks(), v.soldByMahadevEv() ? CustomerVehicle.SoldBy.MAHADEV_EV : CustomerVehicle.SoldBy.OUTSIDE,
+                v.getCreatedAt(), v.getUpdatedAt());
     }
 
     private static VehicleResponse.InsuranceCopy insuranceCopy(CustomerVehicle v) {

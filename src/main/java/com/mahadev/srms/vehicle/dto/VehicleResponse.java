@@ -1,6 +1,7 @@
 package com.mahadev.srms.vehicle.dto;
 
 import com.mahadev.srms.vehicle.entity.BatteryType;
+import com.mahadev.srms.vehicle.entity.CustomerVehicle;
 import com.mahadev.srms.vehicle.entity.SpeedMode;
 import com.mahadev.srms.vehicle.entity.VehicleCategory;
 import com.mahadev.srms.vehicle.entity.VehicleStatus;
@@ -45,6 +46,7 @@ public record VehicleResponse(
         InsuranceCopy insuranceCopy,
         VehicleStatus status,
         String remarks,
+        CustomerVehicle.SoldBy soldBy,
         Instant createdAt,
         Instant updatedAt
 ) {
