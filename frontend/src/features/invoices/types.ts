@@ -75,3 +75,16 @@ export interface InvoiceLink {
 }
 
 export const PAYMENT_MODES = ['Cash', 'UPI', 'Card', 'Bank transfer', 'Cheque', 'Finance'] as const
+
+/** One attempt to email the customer copy of an invoice. */
+export interface MailLog {
+  id: number
+  type: 'INVOICE'
+  invoiceId: number
+  recipient: string | null
+  subject: string
+  status: 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED'
+  error: string | null
+  sentAt: string | null
+  createdAt: string
+}

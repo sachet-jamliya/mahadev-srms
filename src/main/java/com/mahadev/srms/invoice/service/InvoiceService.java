@@ -18,11 +18,13 @@ import com.mahadev.srms.invoice.dto.InvoiceResponse;
 import com.mahadev.srms.invoice.entity.Invoice;
 import com.mahadev.srms.invoice.entity.InvoiceSequence;
 import com.mahadev.srms.invoice.entity.InvoiceStatus;
+import com.mahadev.srms.invoice.event.InvoiceIssuedEvent;
 import com.mahadev.srms.invoice.repository.InvoiceRepository;
 import com.mahadev.srms.invoice.repository.InvoiceSequenceRepository;
 import com.mahadev.srms.vehicle.entity.CustomerVehicle;
 import com.mahadev.srms.vehicle.repository.CustomerVehicleRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -56,6 +58,7 @@ public class InvoiceService {
     private final CustomerService customerService;
     private final CustomerActivityService activityService;
     private final InvoicePdfRenderer pdfRenderer;
+    private final ApplicationEventPublisher events;
 
     /** Issues the invoice for a scooter. A scooter has at most one issued invoice; cancel it to issue a new one. */
     @Transactional
@@ -84,6 +87,7 @@ public class InvoiceService {
         activityService.record(vehicle.getCustomer(), ActivityType.INVOICE_GENERATED,
                 "Invoice " + invoice.getInvoiceNumber() + " issued for " + invoice.getModelName()
                         + " (on-road Rs. " + invoice.getGrandTotal().toPlainString() + ")", "INVOICE", invoice.getId());
+        events.publishEvent(new InvoiceIssuedEvent(invoice.getId()));
         return toResponse(invoice);
     }
 

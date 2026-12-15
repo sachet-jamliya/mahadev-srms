@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type PageResponse } from '../../lib/api'
-import type { Invoice, InvoiceInput, InvoiceLink, InvoiceStatus } from './types'
+import type { Invoice, InvoiceInput, InvoiceLink, InvoiceStatus, MailLog } from './types'
 
 export interface InvoiceSearch {
   q: string
@@ -68,5 +68,30 @@ export function useCancelInvoice() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: number; reason: string }) => api.post<Invoice>(`/invoices/${id}/cancel`, { reason }),
     onSuccess: invalidate,
+  })
+}
+
+/**
+ * Emails of an invoice, newest first. The first mail is sent in the background just after the invoice is issued,
+ * so keep checking while it is being sent, or for the first minute when nothing is logged yet.
+ */
+export function useInvoiceMails(invoiceId: number, issuedAt: string) {
+  return useQuery({
+    queryKey: ['invoices', 'mails', invoiceId],
+    queryFn: () => api.get<MailLog[]>(`/invoices/${invoiceId}/mails`),
+    refetchInterval: (query) => {
+      const latest = query.state.data?.[0]
+      if (latest?.status === 'PENDING') return 2000
+      const justIssued = Date.now() - new Date(issuedAt).getTime() < 60_000
+      return !latest && justIssued ? 2000 : false
+    },
+  })
+}
+
+export function useSendInvoiceMail(invoiceId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.post<MailLog>(`/invoices/${invoiceId}/mails`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['invoices', 'mails', invoiceId] }),
   })
 }

@@ -4,6 +4,7 @@ import { formatDate } from '../../lib/format'
 import { formatRupees } from '../vehicles/labels'
 import { useCancelInvoice, useVehicleInvoices } from './api'
 import { InvoiceCopyLinks } from './InvoiceCopyLinks'
+import { InvoiceMailStatus } from './InvoiceMailStatus'
 
 /** Invoice section on a scooter's page: issue, download, view or cancel. */
 export function VehicleInvoiceCard({ customerId, vehicleId }: { customerId: number; vehicleId: number }) {
@@ -52,6 +53,7 @@ export function VehicleInvoiceCard({ customerId, vehicleId }: { customerId: numb
                 {inv.paymentMode ? ` · ${inv.paymentMode}` : ''}
                 {inv.cancelReason ? ` · Cancelled: ${inv.cancelReason}` : ''}
               </p>
+              {inv.status === 'ISSUED' && <InvoiceMailStatus invoiceId={inv.id} issuedAt={inv.createdAt} />}
             </div>
             <div className="flex items-center gap-2">
               <InvoiceCopyLinks rtoPdfUrl={inv.rtoPdfUrl} customerPdfUrl={inv.customerPdfUrl} />
