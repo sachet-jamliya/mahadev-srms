@@ -24,6 +24,7 @@ import com.mahadev.srms.vehicle.entity.VehicleStatus;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +48,7 @@ import java.util.function.Function;
  * Read-only figures for the dashboard home page. Sales figures count issued invoices only (cancelled ones are
  * ignored) by invoice date; "today" is the showroom's date in India.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -69,12 +71,15 @@ public class DashboardService {
     private final Clock clock = Clock.system(SHOWROOM_TIME);
 
     public DashboardResponse dashboard(DashboardRange range) {
+        long started = System.nanoTime();
         LocalDate today = LocalDate.now(clock);
         Period period = period(range, today);
         Period previous = previousPeriod(range, today);
         LocalDate fyStart = financialYearStart(today);
+        log.debug("Building dashboard for {}: {} to {} (previous {} to {})", range, period.from(), period.to(),
+                previous.from(), previous.to());
 
-        return new DashboardResponse(
+        DashboardResponse response = new DashboardResponse(
                 today, range, period, previous,
                 kpis(period, previous),
                 attention(today),
@@ -83,6 +88,8 @@ public class DashboardService {
                 topModels(fyStart, today),
                 recentActivity(),
                 workshop(today, period, previous));
+        log.debug("Dashboard for {} built in {} ms", range, (System.nanoTime() - started) / 1_000_000);
+        return response;
     }
 
     // ---- periods -------------------------------------------------------------------------------------------
@@ -228,6 +235,8 @@ public class DashboardService {
 
         Object[] now = delivered(period);
         Object[] before = delivered(previous);
+        log.debug("Workshop: in workshop by status {}, overdue jobs {}, delivered {} (previous {})", byStatus, overdueCount,
+                now[0], before[0]);
         return new Workshop(byStatus.getOrDefault(ServiceJob.Status.OPEN, 0L),
                 byStatus.getOrDefault(ServiceJob.Status.IN_PROGRESS, 0L),
                 byStatus.getOrDefault(ServiceJob.Status.READY, 0L),
@@ -259,7 +268,10 @@ public class DashboardService {
      */
     private AttentionList freeServicesDue(LocalDate today) {
         List<Integer> months = workshopProperties.freeServiceMonths();
-        if (months.isEmpty()) return new AttentionList(0, List.of());
+        if (months.isEmpty()) {
+            log.debug("No free services configured; skipping free services due");
+            return new AttentionList(0, List.of());
+        }
         LocalDate dueUntil = today.plusDays(ATTENTION_DAYS);
         LocalDate dueSince = today.minusDays(FREE_SERVICE_OVERDUE_DAYS);
         int maxMonths = months.stream().max(Integer::compare).orElse(0);
@@ -271,7 +283,10 @@ public class DashboardService {
                 .setParameter("outside", CustomerVehicle.SoldBy.OUTSIDE)
                 .setParameter("boughtSince", dueSince.minusMonths(maxMonths))
                 .getResultList();
-        if (scooters.isEmpty()) return new AttentionList(0, List.of());
+        if (scooters.isEmpty()) {
+            log.debug("No scooters young enough for a free service between {} and {}", dueSince, dueUntil);
+            return new AttentionList(0, List.of());
+        }
 
         Map<Long, Set<Integer>> used = new HashMap<>();
         Set<Long> inWorkshop = new HashSet<>();
@@ -300,6 +315,8 @@ public class DashboardService {
             }
         }
         due.sort(Comparator.comparing(AttentionItem::date).thenComparing(AttentionItem::vehicleId));
+        log.debug("Free services due between {} and {}: {} of {} scooters checked ({} in the workshop)", dueSince, dueUntil,
+                due.size(), scooters.size(), inWorkshop.size());
         return new AttentionList(due.size(), due.stream().limit(ATTENTION_ITEMS).toList());
     }
 
@@ -315,11 +332,13 @@ public class DashboardService {
 
     private Attention attention(LocalDate today) {
         LocalDate until = today.plusDays(ATTENTION_DAYS);
-        return new Attention(ATTENTION_DAYS,
-                insuranceExpiring(today.minusDays(ATTENTION_DAYS), until),
-                warrantyEnding(today, until),
-                missingKyc(),
-                notInvoiced(today.minusDays(NOT_INVOICED_DAYS)));
+        AttentionList insurance = insuranceExpiring(today.minusDays(ATTENTION_DAYS), until);
+        AttentionList warranty = warrantyEnding(today, until);
+        AttentionList kyc = missingKyc();
+        AttentionList notInvoiced = notInvoiced(today.minusDays(NOT_INVOICED_DAYS));
+        log.debug("Needs attention: insurance {}, warranty {}, missing KYC {}, not invoiced {}", insurance.count(),
+                warranty.count(), kyc.count(), notInvoiced.count());
+        return new Attention(ATTENTION_DAYS, insurance, warranty, kyc, notInvoiced);
     }
 
     /** Policies that expired in the last 30 days or expire in the next 30: both need a renewal call. */

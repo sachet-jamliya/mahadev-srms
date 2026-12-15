@@ -1,5 +1,6 @@
 package com.mahadev.srms.common.web;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -14,6 +15,7 @@ import java.io.IOException;
  * app runs on one port. Any non-API path without a file behind it, e.g. /customers/4, gets index.html and the
  * React router shows the right page. In development (no static/index.html) this does nothing and Vite serves the UI.
  */
+@Slf4j
 @Configuration
 public class SinglePageAppConfig implements WebMvcConfigurer {
 
@@ -38,7 +40,11 @@ public class SinglePageAppConfig implements WebMvcConfigurer {
                             return null;
                         }
                         Resource index = new ClassPathResource("static/index.html");
-                        return index.exists() ? index : null;
+                        if (!index.exists()) {
+                            return null;
+                        }
+                        log.debug("Forwarding /{} to index.html", resourcePath);
+                        return index;
                     }
                 });
     }

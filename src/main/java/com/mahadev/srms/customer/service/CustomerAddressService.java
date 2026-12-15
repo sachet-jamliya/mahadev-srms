@@ -10,12 +10,14 @@ import com.mahadev.srms.customer.entity.CustomerAddress;
 import com.mahadev.srms.customer.repository.CustomerAddressRepository;
 import com.mahadev.srms.customer.repository.CustomerRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 /** A customer can have several addresses; exactly one of them is primary once any exist. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CustomerAddressService {
@@ -26,6 +28,7 @@ public class CustomerAddressService {
 
     @Transactional(readOnly = true)
     public List<AddressResponse> list(Long customerId) {
+        log.debug("Listing addresses of customer {}", customerId);
         loadCustomer(customerId);
         return addressRepository.findByCustomerIdOrderByPrimaryAddressDescIdAsc(customerId).stream()
                 .map(CustomerMapper::toResponse).toList();
@@ -49,6 +52,7 @@ public class CustomerAddressService {
         apply(address, request);
         activityService.record(address.getCustomer(), ActivityType.ADDRESS_UPDATED,
                 "Address updated: " + address.getCity(), "ADDRESS", addressId);
+        log.info("Address {} of customer {} updated (made primary: {})", addressId, customerId, makePrimary);
         return CustomerMapper.toResponse(address);
     }
 
@@ -62,10 +66,14 @@ public class CustomerAddressService {
         if (wasPrimary) {
             addressRepository.findByCustomerIdOrderByPrimaryAddressDescIdAsc(customerId).stream()
                     .findFirst()
-                    .ifPresent(next -> next.setPrimaryAddress(true));
+                    .ifPresent(next -> {
+                        next.setPrimaryAddress(true);
+                        log.debug("Address {} of customer {} is now primary", next.getId(), customerId);
+                    });
         }
         activityService.record(customer, ActivityType.ADDRESS_REMOVED,
                 "Address removed: " + address.getCity(), "ADDRESS", addressId);
+        log.info("Address {} of customer {} deleted (was primary: {})", addressId, customerId, wasPrimary);
     }
 
     /** Adds an address; the first address a customer gets is always primary. */
@@ -82,6 +90,8 @@ public class CustomerAddressService {
         address = addressRepository.save(address);
         activityService.record(customer, ActivityType.ADDRESS_ADDED,
                 "Address added: " + address.getCity(), "ADDRESS", address.getId());
+        log.info("Address {} added to customer {} ({}), primary: {}", address.getId(), customer.getId(),
+                customer.getCustomerCode(), address.isPrimaryAddress());
         return address;
     }
 

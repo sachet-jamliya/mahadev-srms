@@ -23,6 +23,7 @@ import com.mahadev.srms.vehicle.entity.VehicleStatus;
 import com.mahadev.srms.vehicle.repository.CustomerVehicleRepository;
 import jakarta.persistence.criteria.JoinType;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CustomerVehicleService {
@@ -47,13 +49,17 @@ public class CustomerVehicleService {
 
     @Transactional(readOnly = true)
     public List<VehicleResponse> list(Long customerId) {
+        log.debug("Listing vehicles of customer {}", customerId);
         customerService.getEntity(customerId);
-        return vehicleRepository.findByCustomerIdOrderByPurchaseDateDescIdDesc(customerId).stream()
+        List<VehicleResponse> vehicles = vehicleRepository.findByCustomerIdOrderByPurchaseDateDescIdDesc(customerId).stream()
                 .map(VehicleMapper::toResponse).toList();
+        log.debug("Customer {} has {} vehicle(s)", customerId, vehicles.size());
+        return vehicles;
     }
 
     @Transactional(readOnly = true)
     public VehicleResponse get(Long customerId, Long vehicleId) {
+        log.debug("Loading vehicle {} of customer {}", vehicleId, customerId);
         return VehicleMapper.toResponse(find(customerId, vehicleId));
     }
 
@@ -69,15 +75,23 @@ public class CustomerVehicleService {
         vehicle = vehicleRepository.save(vehicle);
         activityService.record(customer, ActivityType.VEHICLE_ADDED,
                 "Vehicle added: " + describe(vehicle), "VEHICLE", vehicle.getId());
+        log.info("Vehicle {} ({}, chassis {}) added for customer {}, sold by {}", vehicle.getId(), vehicle.getModelName(),
+                vehicle.getChassisNumber(), customerId, vehicle.getSoldBy());
         return VehicleMapper.toResponse(vehicle);
     }
 
     @Transactional
     public VehicleResponse update(Long customerId, Long vehicleId, VehicleRequest request) {
         CustomerVehicle vehicle = find(customerId, vehicleId);
+        CustomerVehicle.SoldBy soldByBefore = vehicle.getSoldBy();
         apply(vehicle, request);
         activityService.record(vehicle.getCustomer(), ActivityType.VEHICLE_UPDATED,
                 "Vehicle updated: " + describe(vehicle), "VEHICLE", vehicle.getId());
+        log.info("Vehicle {} ({}, chassis {}) of customer {} updated", vehicleId, vehicle.getModelName(),
+                vehicle.getChassisNumber(), customerId);
+        if (soldByBefore != vehicle.getSoldBy()) {
+            log.info("Vehicle {} sold by changed from {} to {}", vehicleId, soldByBefore, vehicle.getSoldBy());
+        }
         return VehicleMapper.toResponse(vehicle);
     }
 
@@ -85,6 +99,7 @@ public class CustomerVehicleService {
     public void delete(Long customerId, Long vehicleId) {
         CustomerVehicle vehicle = find(customerId, vehicleId);
         if (serviceJobRepository.existsByVehicleId(vehicleId)) {
+            log.debug("Vehicle {} of customer {} has service jobs; delete refused", vehicleId, customerId);
             throw new BusinessRuleException("This scooter has service jobs, so it cannot be removed; mark it transferred or scrapped instead");
         }
         vehicleRepository.delete(vehicle);
@@ -93,6 +108,8 @@ public class CustomerVehicleService {
         }
         activityService.record(vehicle.getCustomer(), ActivityType.VEHICLE_REMOVED,
                 "Vehicle removed: " + describe(vehicle), "VEHICLE", vehicleId);
+        log.info("Vehicle {} ({}, chassis {}) of customer {} deleted", vehicleId, vehicle.getModelName(),
+                vehicle.getChassisNumber(), customerId);
     }
 
     /** Searches every customer's vehicles by chassis, motor, battery or registration number, model, or owner. */
@@ -100,13 +117,17 @@ public class CustomerVehicleService {
     public PageResponse<VehicleResponse> search(String query, VehicleStatus status, Pageable pageable) {
         List<Specification<CustomerVehicle>> filters = new ArrayList<>();
         String text = VehicleMapper.clean(query);
+        log.debug("Searching vehicles: text present {} (length {}), status {}, page {}", text != null,
+                text == null ? 0 : text.length(), status, pageable);
         if (text != null) {
             filters.add(matchesText(text));
         }
         if (status != null) {
             filters.add((root, q, cb) -> cb.equal(root.get("status"), status));
         }
-        return PageResponse.of(vehicleRepository.findAll(Specification.allOf(filters), pageable), VehicleMapper::toResponse);
+        var page = vehicleRepository.findAll(Specification.allOf(filters), pageable);
+        log.debug("Vehicle search found {} of {} match(es)", page.getNumberOfElements(), page.getTotalElements());
+        return PageResponse.of(page, VehicleMapper::toResponse);
     }
 
     private CustomerVehicle find(Long customerId, Long vehicleId) {
@@ -149,6 +170,7 @@ public class CustomerVehicleService {
         VehicleModel model = modelService.getEntity(r.vehicleModelId());
         boolean sameAsBefore = v.getVehicleModel() != null && v.getVehicleModel().getId().equals(model.getId());
         if (!model.isActive() && !sameAsBefore) {
+            log.debug("Vehicle {} cannot use inactive model {}", v.getId(), model.getId());
             throw new BusinessRuleException("Model " + model.getName() + " is no longer sold; activate it or pick another model");
         }
         v.setVehicleModel(model);

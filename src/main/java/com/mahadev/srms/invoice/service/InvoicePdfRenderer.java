@@ -5,6 +5,7 @@ import com.mahadev.srms.invoice.dto.InvoiceCopy;
 import com.mahadev.srms.invoice.entity.Invoice;
 import com.mahadev.srms.invoice.entity.InvoiceStatus;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.openpdf.text.Chunk;
 import org.openpdf.text.Document;
 import org.openpdf.text.Element;
@@ -37,6 +38,7 @@ import java.util.Locale;
  * Draws an A4 vehicle purchase bill in one of two copies: the RTO copy shows the ex-showroom price (incl. GST), the
  * customer copy the on-road price. The built-in PDF fonts have no ₹ sign, so amounts are printed as "Rs.".
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class InvoicePdfRenderer {
@@ -59,6 +61,9 @@ public class InvoicePdfRenderer {
     private final ShowroomProperties showroom;
 
     public byte[] render(Invoice inv, InvoiceCopy copy) {
+        long started = System.nanoTime();
+        log.debug("Rendering {} copy of invoice {} (id {}), status {}", copy, inv.getInvoiceNumber(), inv.getId(),
+                inv.getStatus());
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Document doc = new Document(PageSize.A4, 36, 36, 32, 32);
         PdfWriter writer = PdfWriter.getInstance(doc, out);
@@ -88,7 +93,10 @@ public class InvoicePdfRenderer {
         footer.setAlignment(Element.ALIGN_CENTER);
         doc.add(footer);
         doc.close();
-        return out.toByteArray();
+        byte[] pdf = out.toByteArray();
+        log.debug("Rendered {} copy of invoice {}: {} bytes in {} ms", copy, inv.getInvoiceNumber(), pdf.length,
+                (System.nanoTime() - started) / 1_000_000);
+        return pdf;
     }
 
     private PdfPTable header(Invoice inv, InvoiceCopy copy) {
@@ -248,6 +256,7 @@ public class InvoicePdfRenderer {
             image.scaleToFit(72, 46);
             return image;
         } catch (IOException e) {
+            log.error("Could not load the invoice logo image", e);
             throw new UncheckedIOException(e);
         }
     }
@@ -256,6 +265,7 @@ public class InvoicePdfRenderer {
         try (InputStream in = new ClassPathResource("invoice/ampere-logo.png").getInputStream()) {
             return in.readAllBytes();
         } catch (IOException e) {
+            log.error("Could not read invoice/ampere-logo.png from the classpath", e);
             throw new UncheckedIOException("invoice/ampere-logo.png is missing from the classpath", e);
         }
     }

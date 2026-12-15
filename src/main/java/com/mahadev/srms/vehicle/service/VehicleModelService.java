@@ -9,6 +9,7 @@ import com.mahadev.srms.vehicle.entity.VehicleModel;
 import com.mahadev.srms.vehicle.repository.CustomerVehicleRepository;
 import com.mahadev.srms.vehicle.repository.VehicleModelRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +22,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /** Onboarding and upkeep of the scooter models the showroom sells. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class VehicleModelService {
@@ -30,16 +32,19 @@ public class VehicleModelService {
 
     @Transactional(readOnly = true)
     public List<VehicleModelResponse> list(boolean activeOnly) {
+        log.debug("Listing vehicle models, active only {}", activeOnly);
         List<VehicleModel> models = activeOnly
                 ? modelRepository.findByActiveTrueOrderByNameAsc()
                 : modelRepository.findAllByOrderByNameAsc();
         Map<Long, Long> sold = vehicleRepository.countByModel().stream()
                 .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
+        log.debug("Found {} vehicle model(s)", models.size());
         return models.stream().map(m -> toResponse(m, sold.getOrDefault(m.getId(), 0L))).toList();
     }
 
     @Transactional(readOnly = true)
     public VehicleModelResponse get(Long id) {
+        log.debug("Loading vehicle model {}", id);
         VehicleModel model = getEntity(id);
         return toResponse(model, vehicleRepository.countByVehicleModelId(id));
     }
@@ -49,6 +54,7 @@ public class VehicleModelService {
         VehicleModel model = new VehicleModel();
         apply(model, request);
         model = modelRepository.save(model);
+        log.info("Vehicle model {} ({}) onboarded", model.getId(), model.getName());
         return toResponse(model, 0);
     }
 
@@ -56,6 +62,7 @@ public class VehicleModelService {
     public VehicleModelResponse update(Long id, VehicleModelRequest request) {
         VehicleModel model = getEntity(id);
         apply(model, request);
+        log.info("Vehicle model {} ({}) updated", id, model.getName());
         return toResponse(model, vehicleRepository.countByVehicleModelId(id));
     }
 
@@ -64,6 +71,7 @@ public class VehicleModelService {
     public VehicleModelResponse setActive(Long id, boolean active) {
         VehicleModel model = getEntity(id);
         model.setActive(active);
+        log.info("Vehicle model {} ({}) {}", id, model.getName(), active ? "activated" : "deactivated");
         return toResponse(model, vehicleRepository.countByVehicleModelId(id));
     }
 

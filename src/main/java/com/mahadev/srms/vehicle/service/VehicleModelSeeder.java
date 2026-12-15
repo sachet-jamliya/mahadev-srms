@@ -31,7 +31,9 @@ public class VehicleModelSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (modelRepository.count() > 0) {
+        long existing = modelRepository.count();
+        if (existing > 0) {
+            log.debug("Skipping model seeding; {} vehicle model(s) already exist", existing);
             return;
         }
         List<VehicleModel> models = List.of(

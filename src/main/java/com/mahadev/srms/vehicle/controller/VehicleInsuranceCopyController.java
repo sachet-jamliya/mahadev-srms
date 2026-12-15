@@ -3,6 +3,7 @@ package com.mahadev.srms.vehicle.controller;
 import com.mahadev.srms.vehicle.dto.VehicleResponse;
 import com.mahadev.srms.vehicle.service.VehicleInsuranceCopyService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /** The customer's insurance policy copy (PDF) for one of their scooters. */
+@Slf4j
 @RestController
 @RequestMapping("/api/customers/{customerId}/vehicles/{vehicleId}/insurance-copy")
 @RequiredArgsConstructor
@@ -32,6 +34,7 @@ public class VehicleInsuranceCopyController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public VehicleResponse upload(@PathVariable Long customerId, @PathVariable Long vehicleId,
                                   @RequestPart("file") MultipartFile file) {
+        log.debug("POST insurance copy for vehicle {} of customer {}, {} bytes", vehicleId, customerId, file.getSize());
         return service.upload(customerId, vehicleId, file);
     }
 
@@ -39,6 +42,7 @@ public class VehicleInsuranceCopyController {
     @GetMapping
     public ResponseEntity<Resource> download(@PathVariable Long customerId, @PathVariable Long vehicleId,
                                              @RequestParam(defaultValue = "false") boolean inline) {
+        log.debug("GET insurance copy of vehicle {} (customer {}), inline {}", vehicleId, customerId, inline);
         VehicleInsuranceCopyService.InsuranceCopyFile file = service.download(customerId, vehicleId);
         ContentDisposition disposition = (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
                 .filename(file.fileName()).build();
@@ -51,6 +55,7 @@ public class VehicleInsuranceCopyController {
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long customerId, @PathVariable Long vehicleId) {
+        log.debug("DELETE insurance copy of vehicle {} (customer {})", vehicleId, customerId);
         service.delete(customerId, vehicleId);
     }
 }

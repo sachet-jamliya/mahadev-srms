@@ -2,6 +2,7 @@ package com.mahadev.srms.auth.config;
 
 import com.mahadev.srms.auth.service.AppUserDetailsService;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,6 +36,7 @@ import java.util.List;
  * uploaded documents opened as plain links keep working. Changes (POST/PUT/PATCH/DELETE) must also send the
  * XSRF-TOKEN cookie back in the X-XSRF-TOKEN header, which stops other websites from acting as the user.
  */
+@Slf4j
 @Configuration
 @EnableConfigurationProperties(AdminAccountProperties.class)
 public class SecurityConfig {
@@ -42,6 +44,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, CsrfTokenRepository csrfTokenRepository,
                                             SecurityContextRepository securityContextRepository) throws Exception {
+        HttpStatusReturningLogoutSuccessHandler logoutDone = new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT);
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
@@ -56,13 +59,21 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(logout -> logout
                         .logoutUrl("/api/auth/logout")
-                        .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
+                        .logoutSuccessHandler((request, response, authentication) -> {
+                            log.info("User '{}' logged out", authentication == null ? "-" : authentication.getName());
+                            logoutDone.onLogoutSuccess(request, response, authentication);
+                        }))
                 .exceptionHandling(errors -> errors
-                        .authenticationEntryPoint((request, response, ex) -> writeProblem(response,
-                                HttpStatus.UNAUTHORIZED, "Not logged in", "Please log in to continue."))
-                        .accessDeniedHandler((request, response, ex) -> writeProblem(response,
-                                HttpStatus.FORBIDDEN, "Access denied",
-                                "The request was refused. Refresh the page and try again.")));
+                        .authenticationEntryPoint((request, response, ex) -> {
+                            log.debug("Not logged in: {} {}", request.getMethod(), request.getRequestURI());
+                            writeProblem(response, HttpStatus.UNAUTHORIZED, "Not logged in", "Please log in to continue.");
+                        })
+                        .accessDeniedHandler((request, response, ex) -> {
+                            log.warn("Access denied: {} {} ({})", request.getMethod(), request.getRequestURI(),
+                                    ex.getClass().getSimpleName());
+                            writeProblem(response, HttpStatus.FORBIDDEN, "Access denied",
+                                    "The request was refused. Refresh the page and try again.");
+                        }));
         return http.build();
     }
 

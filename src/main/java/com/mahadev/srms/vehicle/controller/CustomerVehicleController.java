@@ -5,6 +5,7 @@ import com.mahadev.srms.vehicle.dto.VehicleResponse;
 import com.mahadev.srms.vehicle.service.CustomerVehicleService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /** Scooters a customer has bought. */
+@Slf4j
 @RestController
 @RequestMapping("/api/customers/{customerId}/vehicles")
 @RequiredArgsConstructor
@@ -28,29 +30,34 @@ public class CustomerVehicleController {
 
     @GetMapping
     public List<VehicleResponse> list(@PathVariable Long customerId) {
+        log.debug("GET vehicles of customer {}", customerId);
         return vehicleService.list(customerId);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public VehicleResponse add(@PathVariable Long customerId, @Valid @RequestBody VehicleRequest request) {
+        log.debug("POST vehicle for customer {}, model {}", customerId, request.vehicleModelId());
         return vehicleService.add(customerId, request);
     }
 
     @GetMapping("/{vehicleId}")
     public VehicleResponse get(@PathVariable Long customerId, @PathVariable Long vehicleId) {
+        log.debug("GET vehicle {} of customer {}", vehicleId, customerId);
         return vehicleService.get(customerId, vehicleId);
     }
 
     @PutMapping("/{vehicleId}")
     public VehicleResponse update(@PathVariable Long customerId, @PathVariable Long vehicleId,
                                   @Valid @RequestBody VehicleRequest request) {
+        log.debug("PUT vehicle {} of customer {}, model {}", vehicleId, customerId, request.vehicleModelId());
         return vehicleService.update(customerId, vehicleId, request);
     }
 
     @DeleteMapping("/{vehicleId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long customerId, @PathVariable Long vehicleId) {
+        log.debug("DELETE vehicle {} of customer {}", vehicleId, customerId);
         vehicleService.delete(customerId, vehicleId);
     }
 }

@@ -7,6 +7,7 @@ import com.mahadev.srms.vehicle.entity.CustomerVehicle;
 import com.mahadev.srms.workshop.entity.ServiceJob;
 import com.mahadev.srms.workshop.entity.ServiceJobPart;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.openpdf.text.Chunk;
 import org.openpdf.text.Document;
 import org.openpdf.text.Element;
@@ -35,6 +36,7 @@ import java.util.Locale;
  * The two A4 printouts of a service job, in the same look as the purchase bill: the job card (receipt for the
  * scooter when it comes in, no prices) and the service bill (work done, labour, parts and total). No GST on service.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ServiceJobPdfRenderer {
@@ -91,6 +93,7 @@ public class ServiceJobPdfRenderer {
     }
 
     private byte[] document(String title, Body body) {
+        long started = System.nanoTime();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Document doc = new Document(PageSize.A4, 36, 36, 32, 32);
         PdfWriter.getInstance(doc, out);
@@ -99,7 +102,9 @@ public class ServiceJobPdfRenderer {
         doc.open();
         body.write(doc);
         doc.close();
-        return out.toByteArray();
+        byte[] pdf = out.toByteArray();
+        log.debug("Rendered PDF '{}': {} bytes in {} ms", title, pdf.length, (System.nanoTime() - started) / 1_000_000);
+        return pdf;
     }
 
     private static Paragraph footer(String text) {

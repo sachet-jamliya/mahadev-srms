@@ -10,6 +10,7 @@ import com.mahadev.srms.customer.entity.CustomerDocument;
 import com.mahadev.srms.customer.entity.DocumentType;
 import com.mahadev.srms.customer.repository.CustomerDocumentRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CustomerDocumentService {
@@ -39,6 +41,7 @@ public class CustomerDocumentService {
 
     @Transactional(readOnly = true)
     public List<DocumentResponse> list(Long customerId) {
+        log.debug("Listing documents of customer {}", customerId);
         customerService.getEntity(customerId);
         return documentRepository.findByCustomerIdOrderByCreatedAtDesc(customerId).stream()
                 .map(CustomerMapper::toResponse).toList();
@@ -57,6 +60,7 @@ public class CustomerDocumentService {
             @Override
             public void afterCompletion(int status) {
                 if (status != STATUS_COMMITTED) {
+                    log.debug("Upload for customer {} not committed, removing the stored file", customerId);
                     storage.delete(storedName);
                 }
             }
@@ -79,12 +83,15 @@ public class CustomerDocumentService {
 
         activityService.record(customer, ActivityType.DOCUMENT_UPLOADED,
                 "Document uploaded: " + type.displayName(), "DOCUMENT", document.getId());
+        log.info("Document {} ({}) uploaded for customer {} ({}), {} bytes", document.getId(), type,
+                customerId, customer.getCustomerCode(), document.getFileSize());
         return CustomerMapper.toResponse(document);
     }
 
     @Transactional(readOnly = true)
     public DocumentFile download(Long customerId, Long documentId) {
         CustomerDocument document = load(customerId, documentId);
+        log.debug("Downloading document {} ({}) of customer {}", documentId, document.getDocumentType(), customerId);
         return new DocumentFile(storage.load(document.getStoredFileName()),
                 document.getContentType(), StoredFileNames.fileNameOf(document.getStoredFileName()));
     }
@@ -96,6 +103,7 @@ public class CustomerDocumentService {
         documentRepository.delete(document);
         activityService.record(document.getCustomer(), ActivityType.DOCUMENT_DELETED,
                 "Document deleted: " + document.getDocumentType().displayName(), "DOCUMENT", documentId);
+        log.info("Document {} ({}) of customer {} deleted", documentId, document.getDocumentType(), customerId);
         // Remove the file only once the database change is committed.
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
@@ -109,6 +117,7 @@ public class CustomerDocumentService {
     private void replaceEarlier(Long customerId, DocumentType type) {
         for (CustomerDocument earlier : documentRepository.findByCustomerIdAndDocumentType(customerId, type)) {
             String storedName = earlier.getStoredFileName();
+            log.debug("Replacing earlier document {} ({}) of customer {}", earlier.getId(), type, customerId);
             documentRepository.delete(earlier);
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override

@@ -28,6 +28,8 @@ public class VehicleSoldByBackfill implements ApplicationRunner {
                 .executeUpdate();
         if (updated > 0) {
             log.info("Marked {} existing scooter(s) as sold by Mahadev EV", updated);
+        } else {
+            log.debug("Sold-by backfill: every scooter already has a value; nothing to do");
         }
     }
 }

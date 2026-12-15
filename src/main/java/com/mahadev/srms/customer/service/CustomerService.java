@@ -17,6 +17,7 @@ import com.mahadev.srms.customer.entity.RelationType;
 import com.mahadev.srms.customer.repository.CustomerAddressRepository;
 import com.mahadev.srms.customer.repository.CustomerRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -31,6 +32,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CustomerService {
@@ -71,11 +73,13 @@ public class CustomerService {
         if (request.address() != null) {
             primaryAddress = addressService.addAddress(customer, request.address(), true);
         }
+        log.info("Customer {} ({}) created", customer.getId(), customer.getCustomerCode());
         return CustomerMapper.toResponse(customer, primaryAddress);
     }
 
     @Transactional(readOnly = true)
     public CustomerResponse get(Long id) {
+        log.debug("Loading customer {}", id);
         Customer customer = getEntity(id);
         return CustomerMapper.toResponse(customer,
                 addressRepository.findFirstByCustomerIdAndPrimaryAddressTrue(id).orElse(null));
@@ -83,6 +87,7 @@ public class CustomerService {
 
     @Transactional(readOnly = true)
     public CustomerResponse getByMobile(String mobile) {
+        log.debug("Looking up customer by mobile");
         Customer customer = customerRepository.findByPrimaryMobile(mobile.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Customer with mobile", mobile));
         return CustomerMapper.toResponse(customer,
@@ -95,6 +100,8 @@ public class CustomerService {
      */
     @Transactional(readOnly = true)
     public PageResponse<CustomerResponse> search(String query, CustomerStatus status, CustomerType type, Pageable pageable) {
+        log.debug("Customer search: text present={} (length {}), status={}, type={}, page={}",
+                query != null && !query.isBlank(), query == null ? 0 : query.length(), status, type, pageable);
         List<Specification<Customer>> filters = new ArrayList<>();
         Specification<Customer> text = matchesText(query);
         if (text != null) {
@@ -109,6 +116,8 @@ public class CustomerService {
         Specification<Customer> spec = Specification.allOf(filters);
 
         Page<Customer> page = customerRepository.findAll(spec, pageable);
+        log.debug("Customer search returned {} of {} (page {})",
+                page.getNumberOfElements(), page.getTotalElements(), page.getNumber());
         List<Long> ids = page.getContent().stream().map(Customer::getId).toList();
         Map<Long, CustomerAddress> primaryAddresses = ids.isEmpty() ? Map.of()
                 : addressRepository.findByCustomerIdInAndPrimaryAddressTrue(ids).stream()
@@ -137,18 +146,24 @@ public class CustomerService {
         validateBusinessFields(customer);
 
         activityService.record(customer, ActivityType.PROFILE_UPDATED, "Customer profile updated", "CUSTOMER", id);
+        log.info("Customer {} ({}) updated", id, customer.getCustomerCode());
         return get(id);
     }
 
     @Transactional
     public CustomerResponse changeStatus(Long id, CustomerStatusRequest request) {
         Customer customer = getEntity(id);
-        if (customer.getStatus() != request.status()) {
+        CustomerStatus previous = customer.getStatus();
+        if (previous != request.status()) {
             customer.setStatus(request.status());
             String reason = CustomerMapper.clean(request.reason());
             activityService.record(customer, ActivityType.STATUS_CHANGED,
                     "Status changed to " + request.status() + (reason == null ? "" : " (" + reason + ")"),
                     "CUSTOMER", id);
+            log.info("Customer {} ({}) status changed from {} to {}", id, customer.getCustomerCode(),
+                    previous, request.status());
+        } else {
+            log.debug("Customer {} already {}, status change skipped", id, previous);
         }
         return get(id);
     }

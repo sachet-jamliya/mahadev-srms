@@ -10,6 +10,7 @@ import com.mahadev.srms.invoice.entity.InvoiceStatus;
 import com.mahadev.srms.invoice.service.InvoiceService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -31,6 +32,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @RestController
 @RequiredArgsConstructor
 public class InvoiceController {
@@ -42,17 +44,20 @@ public class InvoiceController {
     @ResponseStatus(HttpStatus.CREATED)
     public InvoiceResponse issue(@PathVariable Long customerId, @PathVariable Long vehicleId,
                                  @Valid @RequestBody InvoiceRequest request) {
+        log.debug("POST invoice for vehicle {} of customer {}, date {}", vehicleId, customerId, request.invoiceDate());
         return invoiceService.issue(customerId, vehicleId, request);
     }
 
     /** All invoices of a scooter (newest first), including cancelled ones. */
     @GetMapping("/api/customers/{customerId}/vehicles/{vehicleId}/invoices")
     public List<InvoiceResponse> forVehicle(@PathVariable Long customerId, @PathVariable Long vehicleId) {
+        log.debug("GET invoices of vehicle {} (customer {})", vehicleId, customerId);
         return invoiceService.forVehicle(customerId, vehicleId);
     }
 
     @GetMapping("/api/customers/{customerId}/invoices")
     public List<InvoiceResponse> forCustomer(@PathVariable Long customerId) {
+        log.debug("GET invoices of customer {}", customerId);
         return invoiceService.forCustomer(customerId);
     }
 
@@ -64,17 +69,21 @@ public class InvoiceController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @PageableDefault(size = 20, sort = {"invoiceDate", "id"}, direction = Sort.Direction.DESC) Pageable pageable) {
+        log.debug("GET invoices search, q present {} (length {}), status {}, customer {}, from {} to {}, page {}",
+                q != null && !q.isBlank(), q == null ? 0 : q.length(), status, customerId, from, to, pageable);
         return invoiceService.search(q, status, customerId, from, to, pageable);
     }
 
     /** Issued invoices for a page of customers, keyed by customer id (for the customer list's download column). */
     @GetMapping("/api/invoices/by-customers")
     public Map<Long, List<InvoiceLink>> byCustomers(@RequestParam List<Long> customerIds) {
+        log.debug("GET issued invoices for {} customer(s)", customerIds.size());
         return invoiceService.issuedByCustomers(customerIds);
     }
 
     @GetMapping("/api/invoices/{invoiceId}")
     public InvoiceResponse get(@PathVariable Long invoiceId) {
+        log.debug("GET invoice {}", invoiceId);
         return invoiceService.get(invoiceId);
     }
 
@@ -86,6 +95,7 @@ public class InvoiceController {
     public ResponseEntity<byte[]> pdf(@PathVariable Long invoiceId,
                                       @RequestParam(defaultValue = "CUSTOMER") InvoiceCopy copy,
                                       @RequestParam(defaultValue = "false") boolean inline) {
+        log.debug("GET invoice {} PDF, copy {}, inline {}", invoiceId, copy, inline);
         byte[] pdf = invoiceService.pdf(invoiceId, copy);
         ContentDisposition disposition = (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
                 .filename(invoiceService.fileName(invoiceId, copy)).build();
@@ -97,6 +107,7 @@ public class InvoiceController {
 
     @PostMapping("/api/invoices/{invoiceId}/cancel")
     public InvoiceResponse cancel(@PathVariable Long invoiceId, @Valid @RequestBody InvoiceCancelRequest request) {
+        log.debug("POST cancel invoice {}", invoiceId);
         return invoiceService.cancel(invoiceId, request.reason());
     }
 }

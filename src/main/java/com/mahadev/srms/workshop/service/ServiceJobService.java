@@ -24,6 +24,7 @@ import com.mahadev.srms.workshop.repository.ServiceJobRepository;
 import com.mahadev.srms.workshop.repository.ServiceJobSequenceRepository;
 import jakarta.persistence.criteria.JoinType;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,7 @@ import java.util.Optional;
 import java.util.TreeSet;
 
 /** Job cards: opening a scooter's workshop visit, moving it through its statuses, and its free services. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ServiceJobService {
@@ -80,6 +82,10 @@ public class ServiceJobService {
             job.setFreeServiceNumber(freeServiceNumber(vehicle, r.freeServiceNumber()));
         }
         // Labour is entered per job for every type; a free service left blank starts at the usual charge.
+        if (r.labourCharge() == null && r.type() == ServiceJob.Type.FREE_SERVICE) {
+            log.debug("No labour entered on free service for vehicle {}; using the usual charge {}",
+                    vehicleId, workshop.freeServiceLabourCharge());
+        }
         job.setLabourCharge(r.labourCharge() == null && r.type() == ServiceJob.Type.FREE_SERVICE
                 ? workshop.freeServiceLabourCharge() : money(r.labourCharge()));
         job.setJobNumber(nextNumber(r.dateIn()));
@@ -90,6 +96,8 @@ public class ServiceJobService {
 
         activityService.record(vehicle.getCustomer(), ActivityType.SERVICE_JOB_OPENED,
                 "Service job " + job.getJobNumber() + " opened: " + describe(job), "SERVICE_JOB", job.getId());
+        log.info("Service job {} opened: {} (free service {}) for vehicle {} (customer {}), labour {}", job.getJobNumber(),
+                job.getType(), job.getFreeServiceNumber(), vehicle.getId(), vehicle.getCustomer().getId(), job.getLabourCharge());
         return toResponse(job);
     }
 
@@ -97,6 +105,7 @@ public class ServiceJobService {
     @Transactional
     public ServiceJobResponse quickOpen(QuickServiceJobRequest r) {
         Long customerId = r.customerId();
+        boolean newCustomer = customerId == null;
         if (customerId == null) {
             if (r.customer() == null) {
                 throw new BusinessRuleException("Pick an existing customer or enter the new customer's name and mobile");
@@ -104,7 +113,10 @@ public class ServiceJobService {
             customerId = customerService.create(r.customer()).id();
         }
         Long vehicleId = vehicleService.add(customerId, r.vehicle()).id();
-        return open(customerId, vehicleId, r.job());
+        ServiceJobResponse response = open(customerId, vehicleId, r.job());
+        log.info("Walk-in job {} quick-opened: new customer {}, customer {}, vehicle {}", response.jobNumber(),
+                newCustomer, customerId, vehicleId);
+        return response;
     }
 
     @Transactional
@@ -122,12 +134,15 @@ public class ServiceJobService {
         if (r.parts() != null) {
             setParts(job, r.parts());
         }
+        log.info("Service job {} updated: {} parts, parts total {}, labour {}, total {}", job.getJobNumber(),
+                job.getParts().size(), job.partsTotal(), job.getLabourCharge(), job.totalAmount());
         return toResponse(job);
     }
 
     @Transactional
     public ServiceJobResponse changeStatus(Long jobId, ServiceJobStatusRequest r) {
         ServiceJob job = find(jobId);
+        ServiceJob.Status from = job.getStatus();
         ServiceJob.Status to = r.status();
         if (!job.getStatus().next().contains(to)) {
             throw new BusinessRuleException("Job " + job.getJobNumber() + " is " + label(job.getStatus())
@@ -154,23 +169,36 @@ public class ServiceJobService {
             case OPEN, IN_PROGRESS -> job.setReadyAt(null);
         }
         job.setStatus(to);
+        if (to == ServiceJob.Status.CANCELLED) {
+            log.info("Service job {} cancelled from {} (reason {} chars)", job.getJobNumber(), from,
+                    job.getCancelReason().length());
+        } else {
+            log.info("Service job {} status changed: {} -> {}", job.getJobNumber(), from, to);
+        }
         return toResponse(job);
     }
 
     @Transactional(readOnly = true)
     public ServiceJobResponse get(Long jobId) {
+        log.debug("Loading service job {}", jobId);
         return toResponse(find(jobId));
     }
 
     @Transactional(readOnly = true)
     public List<ServiceJobResponse> forVehicle(Long customerId, Long vehicleId) {
+        log.debug("Listing service jobs of vehicle {} (customer {})", vehicleId, customerId);
         findVehicle(customerId, vehicleId);
-        return jobRepository.findByVehicleIdOrderByDateInDescIdDesc(vehicleId).stream().map(this::toResponse).toList();
+        List<ServiceJobResponse> jobs = jobRepository.findByVehicleIdOrderByDateInDescIdDesc(vehicleId).stream()
+                .map(this::toResponse).toList();
+        log.debug("Vehicle {} has {} service jobs", vehicleId, jobs.size());
+        return jobs;
     }
 
     @Transactional(readOnly = true)
     public PageResponse<ServiceJobResponse> search(String query, ServiceJob.Status status, boolean activeOnly,
                                                    ServiceJob.Type type, Pageable pageable) {
+        log.debug("Searching service jobs: text present {} (length {}), status {}, active only {}, type {}, page {}",
+                query != null && !query.isBlank(), query == null ? 0 : query.length(), status, activeOnly, type, pageable);
         List<Specification<ServiceJob>> filters = new ArrayList<>();
         String text = clean(query);
         if (text != null) {
@@ -184,7 +212,10 @@ public class ServiceJobService {
         if (type != null) {
             filters.add((root, q, cb) -> cb.equal(root.get("type"), type));
         }
-        return PageResponse.of(jobRepository.findAll(Specification.allOf(filters), pageable), this::toResponse);
+        PageResponse<ServiceJobResponse> page = PageResponse.of(jobRepository.findAll(Specification.allOf(filters), pageable),
+                this::toResponse);
+        log.debug("Service job search found {} jobs ({} on this page)", page.totalElements(), page.content().size());
+        return page;
     }
 
     /** Number of jobs in each status, every status present (0 when none). */
@@ -197,11 +228,13 @@ public class ServiceJobService {
         for (Object[] row : jobRepository.countByStatus()) {
             counts.put((ServiceJob.Status) row[0], (Long) row[1]);
         }
+        log.debug("Service job counts by status: {}", counts);
         return counts;
     }
 
     @Transactional(readOnly = true)
     public VehicleServiceStatus status(Long customerId, Long vehicleId) {
+        log.debug("Loading service status of vehicle {} (customer {})", vehicleId, customerId);
         CustomerVehicle v = findVehicle(customerId, vehicleId);
         LocalDate today = LocalDate.now(SHOWROOM_TIME);
         List<ServiceJob> jobs = jobRepository.findByVehicleIdOrderByDateInDescIdDesc(vehicleId);
@@ -223,21 +256,29 @@ public class ServiceJobService {
         }
         VehicleServiceStatus.JobLink active = jobs.stream().filter(j -> j.getStatus().active()).findFirst()
                 .map(ServiceJobService::link).orElse(null);
+        VehicleServiceStatus.Warranty vehicleWarranty = warranty(v.getVehicleWarrantyUntil(), today);
+        VehicleServiceStatus.Warranty batteryWarranty = warranty(v.getBatteryWarrantyUntil(), today);
+        log.debug("Vehicle {}: {} jobs, sold by Mahadev EV {}, next free service {}, vehicle warranty valid {}, battery warranty valid {}, active job {}",
+                vehicleId, jobs.size(), v.soldByMahadevEv(), next, vehicleWarranty.valid(), batteryWarranty.valid(),
+                active == null ? null : active.jobNumber());
         return new VehicleServiceStatus(v.soldByMahadevEv() ? CustomerVehicle.SoldBy.MAHADEV_EV : CustomerVehicle.SoldBy.OUTSIDE,
-                v.getPurchaseDate(), warranty(v.getVehicleWarrantyUntil(), today), warranty(v.getBatteryWarrantyUntil(), today),
+                v.getPurchaseDate(), vehicleWarranty, batteryWarranty,
                 free, next, workshop.freeServiceLabourCharge(), active);
     }
 
     @Transactional(readOnly = true)
     public byte[] jobCardPdf(Long jobId) {
+        log.debug("Building job card PDF for service job {}", jobId);
         return pdfRenderer.jobCard(find(jobId));
     }
 
     /** The service bill, once the work is done (ready or delivered). */
     @Transactional(readOnly = true)
     public byte[] billPdf(Long jobId) {
+        log.debug("Building service bill PDF for service job {}", jobId);
         ServiceJob job = find(jobId);
         if (!billable(job)) {
+            log.debug("Service job {} is {}; bill not available yet", job.getJobNumber(), job.getStatus());
             throw new BusinessRuleException("The bill for job " + job.getJobNumber() + " is available once the job is marked ready");
         }
         return pdfRenderer.bill(job);
@@ -275,6 +316,7 @@ public class ServiceJobService {
             freeServiceJob(jobs, requested).ifPresent(j -> {
                 throw new BusinessRuleException("Free service " + requested + " was already used on job " + j.getJobNumber());
             });
+            log.debug("Vehicle {}: using requested free service {} of {}", v.getId(), requested, count);
             return requested;
         }
         TreeSet<Integer> unused = new TreeSet<>();
@@ -286,6 +328,7 @@ public class ServiceJobService {
         if (unused.isEmpty()) {
             throw new BusinessRuleException("All " + count + " free services of this scooter are used; open a paid service instead");
         }
+        log.debug("Vehicle {}: none requested, picked lowest unused free service {} (unused {})", v.getId(), unused.first(), unused);
         return unused.first();
     }
 
@@ -316,6 +359,7 @@ public class ServiceJobService {
 
     private static LocalDate promised(LocalDate promised, LocalDate dateIn) {
         if (promised != null && promised.isBefore(dateIn)) {
+            log.debug("Promised date {} is before date in {}", promised, dateIn);
             throw new BusinessRuleException("Promised date cannot be before the date the scooter came in");
         }
         return promised;
@@ -326,9 +370,15 @@ public class ServiceJobService {
         int start = dateIn.getMonthValue() >= 4 ? dateIn.getYear() : dateIn.getYear() - 1;
         String year = "%d-%02d".formatted(start, (start + 1) % 100);
         ServiceJobSequence sequence = sequenceRepository.lockYear(year)
-                .orElseGet(() -> sequenceRepository.saveAndFlush(new ServiceJobSequence(year)));
+                .orElseGet(() -> {
+                    log.debug("No job number sequence for financial year {} yet; creating it", year);
+                    return sequenceRepository.saveAndFlush(new ServiceJobSequence(year));
+                });
+        log.debug("Job number sequence {} locked at {}", year, sequence.getLastNumber());
         sequence.setLastNumber(sequence.getLastNumber() + 1);
-        return "SRV/%s/%04d".formatted(year, sequence.getLastNumber());
+        String number = "SRV/%s/%04d".formatted(year, sequence.getLastNumber());
+        log.info("Job number {} allocated", number);
+        return number;
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------

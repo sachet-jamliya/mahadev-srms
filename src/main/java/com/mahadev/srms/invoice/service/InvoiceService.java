@@ -23,6 +23,7 @@ import com.mahadev.srms.invoice.repository.InvoiceSequenceRepository;
 import com.mahadev.srms.vehicle.entity.CustomerVehicle;
 import com.mahadev.srms.vehicle.repository.CustomerVehicleRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -42,6 +43,7 @@ import java.util.stream.Stream;
 
 import static com.mahadev.srms.invoice.service.InvoiceMath.money;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class InvoiceService {
@@ -63,6 +65,7 @@ public class InvoiceService {
         CustomerVehicle vehicle = vehicleRepository.findByIdAndCustomerId(vehicleId, customerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle", vehicleId));
         if (!vehicle.soldByMahadevEv()) {
+            log.debug("Vehicle {} is sold by {}; invoice refused", vehicleId, vehicle.getSoldBy());
             throw new BusinessRuleException("This scooter was bought outside, so Mahadev EV cannot issue its purchase bill");
         }
         invoiceRepository.findByVehicleIdOrderByIdDesc(vehicleId).stream()
@@ -87,6 +90,8 @@ public class InvoiceService {
         activityService.record(vehicle.getCustomer(), ActivityType.INVOICE_GENERATED,
                 "Invoice " + invoice.getInvoiceNumber() + " issued for " + invoice.getModelName()
                         + " (on-road Rs. " + invoice.getGrandTotal().toPlainString() + ")", "INVOICE", invoice.getId());
+        log.info("Invoice {} (id {}) issued for vehicle {} (customer {}), total {}", invoice.getInvoiceNumber(),
+                invoice.getId(), vehicleId, customerId, invoice.getGrandTotal());
         return toResponse(invoice);
     }
 
@@ -101,16 +106,20 @@ public class InvoiceService {
         invoice.setCancelReason(reason.trim());
         activityService.record(invoice.getCustomer(), ActivityType.INVOICE_CANCELLED,
                 "Invoice " + invoice.getInvoiceNumber() + " cancelled: " + invoice.getCancelReason(), "INVOICE", invoiceId);
+        log.info("Invoice {} (id {}) cancelled, reason length {}", invoice.getInvoiceNumber(), invoiceId,
+                invoice.getCancelReason().length());
         return toResponse(invoice);
     }
 
     @Transactional(readOnly = true)
     public InvoiceResponse get(Long invoiceId) {
+        log.debug("Loading invoice {}", invoiceId);
         return toResponse(find(invoiceId));
     }
 
     @Transactional(readOnly = true)
     public byte[] pdf(Long invoiceId, InvoiceCopy copy) {
+        log.debug("Rendering {} copy of invoice {}", copy, invoiceId);
         return pdfRenderer.render(find(invoiceId), copy);
     }
 
@@ -122,30 +131,40 @@ public class InvoiceService {
 
     @Transactional(readOnly = true)
     public List<InvoiceResponse> forCustomer(Long customerId) {
+        log.debug("Listing invoices of customer {}", customerId);
         customerService.getEntity(customerId);
-        return invoiceRepository.findByCustomerIdOrderByInvoiceDateDescIdDesc(customerId).stream()
+        List<InvoiceResponse> invoices = invoiceRepository.findByCustomerIdOrderByInvoiceDateDescIdDesc(customerId).stream()
                 .map(InvoiceService::toResponse).toList();
+        log.debug("Customer {} has {} invoice(s)", customerId, invoices.size());
+        return invoices;
     }
 
     @Transactional(readOnly = true)
     public List<InvoiceResponse> forVehicle(Long customerId, Long vehicleId) {
+        log.debug("Listing invoices of vehicle {} (customer {})", vehicleId, customerId);
         vehicleRepository.findByIdAndCustomerId(vehicleId, customerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle", vehicleId));
-        return invoiceRepository.findByVehicleIdOrderByIdDesc(vehicleId).stream().map(InvoiceService::toResponse).toList();
+        List<InvoiceResponse> invoices = invoiceRepository.findByVehicleIdOrderByIdDesc(vehicleId).stream()
+                .map(InvoiceService::toResponse).toList();
+        log.debug("Vehicle {} has {} invoice(s)", vehicleId, invoices.size());
+        return invoices;
     }
 
     /** Issued invoices of several customers in one call, newest first, keyed by customer id. */
     @Transactional(readOnly = true)
     public Map<Long, List<InvoiceLink>> issuedByCustomers(Collection<Long> customerIds) {
+        log.debug("Loading issued invoices of {} customer(s)", customerIds.size());
         if (customerIds.isEmpty()) {
             return Map.of();
         }
-        return invoiceRepository.findByCustomerIdInAndStatusOrderByInvoiceDateDescIdDesc(customerIds, InvoiceStatus.ISSUED)
+        Map<Long, List<InvoiceLink>> links = invoiceRepository.findByCustomerIdInAndStatusOrderByInvoiceDateDescIdDesc(customerIds, InvoiceStatus.ISSUED)
                 .stream()
                 .collect(Collectors.groupingBy(i -> i.getCustomer().getId(), LinkedHashMap::new,
                         Collectors.mapping(i -> new InvoiceLink(i.getId(), i.getInvoiceNumber(), i.getInvoiceDate(),
                                 i.getModelName(), i.getGrandTotal(), pdfUrl(i, InvoiceCopy.RTO),
                                 pdfUrl(i, InvoiceCopy.CUSTOMER)), Collectors.toList())));
+        log.debug("{} of {} customer(s) have issued invoices", links.size(), customerIds.size());
+        return links;
     }
 
     @Transactional(readOnly = true)
@@ -153,6 +172,8 @@ public class InvoiceService {
                                                 LocalDate from, LocalDate to, Pageable pageable) {
         List<Specification<Invoice>> filters = new ArrayList<>();
         String text = clean(query);
+        log.debug("Searching invoices: text present {} (length {}), status {}, customer {}, from {} to {}, page {}",
+                text != null, text == null ? 0 : text.length(), status, customerId, from, to, pageable);
         if (text != null) {
             String like = "%" + text.toLowerCase(Locale.ROOT) + "%";
             String compact = "%" + text.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT) + "%";
@@ -177,7 +198,9 @@ public class InvoiceService {
         if (to != null) {
             filters.add((root, q, cb) -> cb.lessThanOrEqualTo(root.get("invoiceDate"), to));
         }
-        return PageResponse.of(invoiceRepository.findAll(Specification.allOf(filters), pageable), InvoiceService::toResponse);
+        var page = invoiceRepository.findAll(Specification.allOf(filters), pageable);
+        log.debug("Invoice search found {} of {} match(es)", page.getNumberOfElements(), page.getTotalElements());
+        return PageResponse.of(page, InvoiceService::toResponse);
     }
 
     private Invoice find(Long invoiceId) {
@@ -188,9 +211,15 @@ public class InvoiceService {
     private String nextNumber(LocalDate invoiceDate) {
         String year = InvoiceMath.financialYear(invoiceDate);
         InvoiceSequence sequence = sequenceRepository.lockYear(year)
-                .orElseGet(() -> sequenceRepository.saveAndFlush(new InvoiceSequence(year)));
+                .orElseGet(() -> {
+                    log.debug("No invoice number sequence for financial year {}; creating it", year);
+                    return sequenceRepository.saveAndFlush(new InvoiceSequence(year));
+                });
+        log.debug("Invoice number sequence for financial year {} locked at {}", year, sequence.getLastNumber());
         sequence.setLastNumber(sequence.getLastNumber() + 1);
-        return "MEV/%s/%04d".formatted(year, sequence.getLastNumber());
+        String number = "MEV/%s/%04d".formatted(year, sequence.getLastNumber());
+        log.info("Invoice number {} allocated for financial year {}", number, year);
+        return number;
     }
 
     private void copyCustomer(Invoice invoice, Customer c) {
