@@ -48,6 +48,9 @@ public record InvoiceResponse(
         /** Printed on the customer copy; for invoices issued before on-road prices were entered, the grand total. */
         BigDecimal onRoadPrice,
         String paymentMode,
+        /** Employee who sold the scooter, if recorded. */
+        Long soldById,
+        String soldByName,
         String remarks,
         Instant cancelledAt,
         String cancelReason,

@@ -4,6 +4,7 @@ import com.mahadev.srms.customer.dto.DocumentResponse;
 import com.mahadev.srms.customer.entity.DocumentType;
 import com.mahadev.srms.customer.service.CustomerDocumentService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -24,6 +25,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/customers/{customerId}/documents")
 @RequiredArgsConstructor
@@ -33,6 +35,7 @@ public class CustomerDocumentController {
 
     @GetMapping
     public List<DocumentResponse> list(@PathVariable Long customerId) {
+        log.debug("GET documents of customer {}", customerId);
         return documentService.list(customerId);
     }
 
@@ -44,6 +47,7 @@ public class CustomerDocumentController {
                                    @RequestPart("file") MultipartFile file,
                                    @RequestParam(required = false) String remarks,
                                    @RequestParam(required = false) String uploadedBy) {
+        log.debug("POST document {} for customer {} ({} bytes)", documentType, customerId, file.getSize());
         return documentService.upload(customerId, documentType, file, remarks, uploadedBy);
     }
 
@@ -51,6 +55,7 @@ public class CustomerDocumentController {
     @GetMapping("/{documentId}/download")
     public ResponseEntity<Resource> download(@PathVariable Long customerId, @PathVariable Long documentId,
                                              @RequestParam(defaultValue = "false") boolean inline) {
+        log.debug("GET document {} of customer {} (inline {})", documentId, customerId, inline);
         CustomerDocumentService.DocumentFile file = documentService.download(customerId, documentId);
         ContentDisposition disposition = (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
                 .filename(file.fileName(), StandardCharsets.UTF_8)
@@ -65,6 +70,7 @@ public class CustomerDocumentController {
     @DeleteMapping("/{documentId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long customerId, @PathVariable Long documentId) {
+        log.debug("DELETE document {} of customer {}", documentId, customerId);
         documentService.delete(customerId, documentId);
     }
 }

@@ -50,6 +50,7 @@ export function VehicleInvoiceCard({ customerId, vehicleId }: { customerId: numb
               <p className="text-xs text-slate-500">
                 {formatDate(inv.invoiceDate)} · Ex-showroom {formatRupees(inv.exShowroomPrice)} · On-road {formatRupees(inv.onRoadPrice)}
                 {inv.paymentMode ? ` · ${inv.paymentMode}` : ''}
+                {inv.soldByName ? ` · Sold by ${inv.soldByName}` : ''}
                 {inv.cancelReason ? ` · Cancelled: ${inv.cancelReason}` : ''}
               </p>
             </div>

@@ -14,6 +14,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/invoices', label: 'Invoices', ready: true },
   { to: '/sales', label: 'Sales', ready: false },
   { to: '/service', label: 'Service', ready: true },
+  { to: '/employees', label: 'Employees', ready: true },
 ]
 
 export function AppLayout() {

@@ -88,13 +88,16 @@ public class OciDocumentStorageService implements DocumentStorageService, Dispos
             String candidate = candidate(baseName, extension, attempt);
             try (InputStream in = file.getInputStream()) {
                 put(candidate, in, file.getSize(), contentType);
+                log.debug("Stored document in bucket '{}' ({} bytes, attempt {})", bucket, file.getSize(), attempt);
                 return candidate;
             } catch (BmcException e) {
                 if (e.getStatusCode() != PRECONDITION_FAILED) {
                     throw failure("store", candidate, e);
                 }
                 // Name already taken: try the next one.
+                log.debug("Object name taken in bucket '{}', trying the next one (attempt {})", bucket, attempt);
             } catch (IOException e) {
+                log.error("Could not read the uploaded file", e);
                 throw new UncheckedIOException("Could not read the uploaded file", e);
             }
         }
@@ -113,6 +116,7 @@ public class OciDocumentStorageService implements DocumentStorageService, Dispos
                         .renameObjectDetails(RenameObjectDetails.builder()
                                 .sourceName(storedName).newName(candidate).newObjIfNoneMatchETag("*").build())
                         .build());
+                log.debug("Renamed object in bucket '{}' (attempt {})", bucket, attempt);
                 return candidate;
             } catch (BmcException e) {
                 if (e.getStatusCode() != PRECONDITION_FAILED) {
@@ -147,14 +151,18 @@ public class OciDocumentStorageService implements DocumentStorageService, Dispos
                     .namespaceName(namespace).bucketName(bucket).objectName(storedName).build());
         } catch (BmcException e) {
             if (e.getStatusCode() == NOT_FOUND) {
+                log.debug("Document object is missing from bucket '{}'", bucket);
                 throw new BusinessRuleException("The document file is missing from storage");
             }
             throw failure("read", storedName, e);
         }
         // Uploads are at most 5 MB, so reading into memory is fine and gives downloads a known length.
         try (InputStream in = response.getInputStream()) {
-            return new ByteArrayResource(in.readAllBytes());
+            byte[] bytes = in.readAllBytes();
+            log.debug("Read document from bucket '{}' ({} bytes)", bucket, bytes.length);
+            return new ByteArrayResource(bytes);
         } catch (IOException e) {
+            log.error("Could not read a document from bucket '{}'", bucket, e);
             throw new UncheckedIOException("Could not read document " + storedName, e);
         }
     }
@@ -165,10 +173,12 @@ public class OciDocumentStorageService implements DocumentStorageService, Dispos
         try {
             client.deleteObject(DeleteObjectRequest.builder()
                     .namespaceName(namespace).bucketName(bucket).objectName(storedName).build());
+            log.debug("Deleted document from bucket '{}'", bucket);
         } catch (BmcException e) {
             if (e.getStatusCode() != NOT_FOUND) {
                 throw failure("delete", storedName, e);
             }
+            log.debug("Document to delete was already gone from bucket '{}'", bucket);
         }
     }
 
@@ -184,6 +194,7 @@ public class OciDocumentStorageService implements DocumentStorageService, Dispos
             }
             start = response.getListObjects().getNextStartWith();
         } while (start != null);
+        log.debug("Listed {} objects in bucket '{}'", names.size(), bucket);
         return names;
     }
 
@@ -192,10 +203,12 @@ public class OciDocumentStorageService implements DocumentStorageService, Dispos
         checkName(storedName);
         try (InputStream in = Files.newInputStream(file)) {
             put(storedName, in, Files.size(file), UploadedFileTypes.contentTypeOf(storedName));
+            log.debug("Copied local document to bucket '{}'", bucket);
         } catch (BmcException e) {
             if (e.getStatusCode() != PRECONDITION_FAILED) {
                 throw failure("copy", storedName, e);
             }
+            log.debug("Document already in bucket '{}', copy skipped", bucket);
         }
     }
 
@@ -223,7 +236,10 @@ public class OciDocumentStorageService implements DocumentStorageService, Dispos
     }
 
     private static IllegalStateException failure(String action, String name, BmcException e) {
-        log.error("Object Storage could not {} '{}': {} {}", action, name, e.getStatusCode(), e.getServiceCode());
+        // Object names carry the customer's name after the code ("CUST-0001/CUST-0001_<name>_..."), so only the
+        // customer folder is logged.
+        String folder = name == null || name.indexOf('/') < 0 ? "?" : name.substring(0, name.indexOf('/'));
+        log.error("Object Storage could not {} a document of {}: {} {}", action, folder, e.getStatusCode(), e.getServiceCode());
         return new IllegalStateException("Document storage is not available right now (" + e.getStatusCode() + ")", e);
     }
 

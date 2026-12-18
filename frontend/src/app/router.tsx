@@ -16,6 +16,9 @@ import { DashboardPage } from '../features/dashboard/DashboardPage'
 import { NewServiceJobPage } from '../features/service/NewServiceJobPage'
 import { ServiceBoardPage } from '../features/service/ServiceBoardPage'
 import { ServiceJobPage } from '../features/service/ServiceJobPage'
+import { EmployeeDetailPage } from '../features/employees/EmployeeDetailPage'
+import { EmployeeFormPage } from '../features/employees/EmployeeFormPage'
+import { EmployeeListPage } from '../features/employees/EmployeeListPage'
 import { ChangePasswordPage } from '../features/auth/ChangePasswordPage'
 import { LoginPage } from '../features/auth/LoginPage'
 import { RequireAuth } from '../features/auth/RequireAuth'
@@ -44,6 +47,10 @@ export const router = createBrowserRouter([
       { path: 'vehicles/models', element: <ModelListPage /> },
       { path: 'vehicles/models/new', element: <ModelFormPage /> },
       { path: 'vehicles/models/:modelId/edit', element: <ModelFormPage /> },
+      { path: 'employees', element: <EmployeeListPage /> },
+      { path: 'employees/new', element: <EmployeeFormPage /> },
+      { path: 'employees/:employeeId', element: <EmployeeDetailPage /> },
+      { path: 'employees/:employeeId/edit', element: <EmployeeFormPage /> },
       { path: 'account/password', element: <ChangePasswordPage /> },
       { path: 'sales', element: <PlaceholderPage title="Sales" description="Sales will be added later." /> },
       { path: 'service', element: <ServiceBoardPage /> },

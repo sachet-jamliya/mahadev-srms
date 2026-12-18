@@ -49,6 +49,8 @@ public class StoredFileNameMigration implements ApplicationRunner {
         int insuranceCopies = renameLegacyInsuranceCopies();
         if (documents + insuranceCopies > 0) {
             log.info("Renamed {} document(s) and {} insurance cop(ies) to meaningful file names", documents, insuranceCopies);
+        } else {
+            log.debug("Stored file name migration: nothing to rename");
         }
     }
 

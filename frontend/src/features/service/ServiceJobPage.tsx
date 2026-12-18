@@ -9,6 +9,8 @@ import { JOB_STATUS_LABELS, JOB_STATUS_TONES, jobTypeLabel, MOVE_LABELS } from '
 import { toPartInputs, toRows } from './parts'
 import { PartsEditor } from './PartsEditor'
 import type { JobStatus, ServiceJob } from './types'
+import { mechanicChoiceOf, mechanicInput, type MechanicChoice } from '../employees/employeeHelpers'
+import { MechanicField } from '../employees/MechanicField'
 
 /** Order of the status buttons; CANCELLED last and styled as a danger action. */
 const MOVE_ORDER: JobStatus[] = ['IN_PROGRESS', 'READY', 'DELIVERED', 'OPEN', 'CANCELLED']
@@ -164,11 +166,11 @@ function JobEditor({ job }: { job: ServiceJob }) {
     odometerKm: str(job.odometerKm),
     complaints: job.complaints,
     workDone: str(job.workDone),
-    mechanicName: str(job.mechanicName),
     promisedDate: str(job.promisedDate),
     labourCharge: str(job.labourCharge),
   })
   const [parts, setParts] = useState(() => toRows(job.parts))
+  const [mechanic, setMechanic] = useState<MechanicChoice>(() => mechanicChoiceOf(job))
   const [saved, setSaved] = useState(false)
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => {
     setSaved(false)
@@ -184,7 +186,7 @@ function JobEditor({ job }: { job: ServiceJob }) {
         odometerKm: form.odometerKm.trim() === '' ? null : Number(form.odometerKm),
         complaints: form.complaints,
         workDone: blank(form.workDone),
-        mechanicName: blank(form.mechanicName),
+        ...mechanicInput(mechanic),
         promisedDate: blank(form.promisedDate),
         labourCharge: form.labourCharge.trim() === '' ? null : Number(form.labourCharge),
         parts: toPartInputs(parts),
@@ -206,9 +208,15 @@ function JobEditor({ job }: { job: ServiceJob }) {
           <Field label="Work done" error={errors.workDone} className="sm:col-span-2">
             <Textarea rows={4} value={form.workDone} onChange={set('workDone')} maxLength={2000} placeholder="What the mechanic checked, repaired or replaced" />
           </Field>
-          <Field label="Mechanic" error={errors.mechanicName}>
-            <Input value={form.mechanicName} onChange={set('mechanicName')} maxLength={100} />
-          </Field>
+          <MechanicField
+            value={mechanic}
+            onChange={(m) => {
+              setSaved(false)
+              setMechanic(m)
+            }}
+            current={job.mechanicId != null && job.mechanicName ? { id: job.mechanicId, name: job.mechanicName } : null}
+            error={errors.mechanicName ?? errors.mechanicId}
+          />
           <Field label="Odometer (km)" error={errors.odometerKm}>
             <Input type="number" min={0} value={form.odometerKm} onChange={set('odometerKm')} />
           </Field>

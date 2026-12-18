@@ -34,7 +34,7 @@ function compactRupees(value: number): string {
 
 function greeting(): string {
   const hour = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date()))
-  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  return hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening'
 }
 
 /** "Nov 2026" for a month, "FY 2025-26" for a financial year. */

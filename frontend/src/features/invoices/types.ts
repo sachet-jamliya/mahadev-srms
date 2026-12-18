@@ -44,6 +44,9 @@ export interface Invoice {
   /** Printed on the customer copy (the grand total for invoices issued before on-road prices were entered). */
   onRoadPrice: number
   paymentMode: string | null
+  /** Employee who sold the scooter, if recorded. */
+  soldById: number | null
+  soldByName: string | null
   remarks: string | null
   cancelledAt: string | null
   cancelReason: string | null
@@ -61,6 +64,7 @@ export interface InvoiceInput {
   /** Full price agreed with the customer; printed on the customer copy. */
   onRoadPrice: number | null
   paymentMode: string | null
+  soldById: number | null
   remarks: string | null
 }
 

@@ -1,7 +1,7 @@
 import type { KycDocumentType } from './types'
 
-export interface KycSlot {
-  type: KycDocumentType
+export interface KycSlot<T extends string = KycDocumentType> {
+  type: T
   title: string
   hint: string
 }

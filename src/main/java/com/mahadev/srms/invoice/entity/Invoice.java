@@ -2,6 +2,7 @@ package com.mahadev.srms.invoice.entity;
 
 import com.mahadev.srms.common.entity.BaseEntity;
 import com.mahadev.srms.customer.entity.Customer;
+import com.mahadev.srms.employee.entity.Employee;
 import com.mahadev.srms.vehicle.entity.CustomerVehicle;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -99,6 +100,13 @@ public class Invoice extends BaseEntity {
     @Column(nullable = false, precision = 12, scale = 2) private BigDecimal grandTotal;
     /** On-road price agreed with the customer, printed on the customer copy. Null on invoices issued before it existed. */
     @Column(precision = 12, scale = 2) private BigDecimal onRoadPrice;
+
+    /** The sales executive who sold the scooter, if recorded. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "sold_by_employee_id")
+    private Employee soldBy;
+    /** The seller's name as at issue, so the record reads the same if the employee is renamed. */
+    @Column(length = 150) private String soldByName;
 
     @Column(length = 30) private String paymentMode;
     @Column(length = 500) private String remarks;

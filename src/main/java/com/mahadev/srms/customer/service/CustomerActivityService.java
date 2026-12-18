@@ -9,6 +9,7 @@ import com.mahadev.srms.customer.entity.CustomerActivity;
 import com.mahadev.srms.customer.repository.CustomerActivityRepository;
 import com.mahadev.srms.customer.repository.CustomerRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +20,7 @@ import java.time.Instant;
  * Writes and reads the customer activity timeline. Other modules call {@link #record} inside their
  * own transaction, so a timeline entry is saved only if the change it describes is saved.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CustomerActivityService {
@@ -36,10 +38,12 @@ public class CustomerActivityService {
         activity.setReferenceType(referenceType);
         activity.setReferenceId(referenceId);
         activityRepository.save(activity);
+        log.debug("Activity {} recorded for customer {} ({} {})", type, customer.getId(), referenceType, referenceId);
     }
 
     @Transactional(readOnly = true)
     public PageResponse<ActivityResponse> timeline(Long customerId, Pageable pageable) {
+        log.debug("Loading timeline of customer {} (page {})", customerId, pageable);
         if (!customerRepository.existsById(customerId)) {
             throw new ResourceNotFoundException("Customer", customerId);
         }

@@ -11,6 +11,7 @@ import com.mahadev.srms.vehicle.dto.VehicleResponse;
 import com.mahadev.srms.vehicle.entity.CustomerVehicle;
 import com.mahadev.srms.vehicle.repository.CustomerVehicleRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,7 @@ import java.util.stream.Collectors;
 import java.util.Locale;
 
 /** The customer's insurance policy copy (PDF only) attached to their scooter: one file per scooter. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class VehicleInsuranceCopyService {
@@ -61,26 +63,33 @@ public class VehicleInsuranceCopyService {
         activityService.record(vehicle.getCustomer(), ActivityType.DOCUMENT_UPLOADED,
                 "Insurance copy " + (previous == null ? "uploaded" : "replaced") + " for " + vehicle.getModelName()
                         + " (" + vehicle.getChassisNumber() + ")", "VEHICLE", vehicleId);
+        log.info("Insurance copy {} for vehicle {} (chassis {}) of customer {}, {} bytes",
+                previous == null ? "uploaded" : "replaced", vehicleId, vehicle.getChassisNumber(), customerId, file.getSize());
         return VehicleMapper.toResponse(vehicle);
     }
 
     /** Insurance copies of several customers in one call (newest purchase first), keyed by customer id. */
     @Transactional(readOnly = true)
     public Map<Long, List<InsuranceCopyLink>> byCustomers(Collection<Long> customerIds) {
+        log.debug("Loading insurance copies of {} customer(s)", customerIds.size());
         if (customerIds.isEmpty()) {
             return Map.of();
         }
-        return vehicleRepository.findByCustomerIdInAndInsuranceCopyStoredNameIsNotNullOrderByPurchaseDateDescIdDesc(customerIds)
+        Map<Long, List<InsuranceCopyLink>> copies = vehicleRepository
+                .findByCustomerIdInAndInsuranceCopyStoredNameIsNotNullOrderByPurchaseDateDescIdDesc(customerIds)
                 .stream()
                 .collect(Collectors.groupingBy(v -> v.getCustomer().getId(), LinkedHashMap::new,
                         Collectors.mapping(v -> new InsuranceCopyLink(v.getId(), v.getModelName(), v.getChassisNumber(),
                                 StoredFileNames.fileNameOf(v.getInsuranceCopyStoredName()),
                                 "/api/customers/%d/vehicles/%d/insurance-copy".formatted(v.getCustomer().getId(), v.getId())),
                                 Collectors.toList())));
+        log.debug("{} of {} customer(s) have insurance copies", copies.size(), customerIds.size());
+        return copies;
     }
 
     @Transactional(readOnly = true)
     public InsuranceCopyFile download(Long customerId, Long vehicleId) {
+        log.debug("Loading insurance copy of vehicle {} (customer {})", vehicleId, customerId);
         CustomerVehicle vehicle = find(customerId, vehicleId);
         if (vehicle.getInsuranceCopyStoredName() == null) {
             throw new ResourceNotFoundException("Insurance copy for vehicle", vehicleId);
@@ -94,6 +103,7 @@ public class VehicleInsuranceCopyService {
         CustomerVehicle vehicle = find(customerId, vehicleId);
         String storedName = vehicle.getInsuranceCopyStoredName();
         if (storedName == null) {
+            log.debug("Vehicle {} has no insurance copy; nothing to delete", vehicleId);
             return;
         }
         vehicle.setInsuranceCopyStoredName(null);
@@ -104,6 +114,8 @@ public class VehicleInsuranceCopyService {
         activityService.record(vehicle.getCustomer(), ActivityType.DOCUMENT_DELETED,
                 "Insurance copy removed for " + vehicle.getModelName() + " (" + vehicle.getChassisNumber() + ")",
                 "VEHICLE", vehicleId);
+        log.info("Insurance copy deleted for vehicle {} (chassis {}) of customer {}", vehicleId,
+                vehicle.getChassisNumber(), customerId);
     }
 
     /** e.g. CUST-0001/CUST-0001_Kavita-Patel_Insurance_MP09AB4321_20261201-163110 (chassis if not registered yet). */
@@ -129,6 +141,7 @@ public class VehicleInsuranceCopyService {
             @Override
             public void afterCompletion(int status) {
                 if (status != STATUS_COMMITTED) {
+                    log.debug("Upload not saved (status {}); removing the new insurance copy file", status);
                     storage.delete(newFile);
                 } else if (replacedFile != null) {
                     storage.delete(replacedFile);
@@ -147,6 +160,7 @@ public class VehicleInsuranceCopyService {
         try (InputStream in = file.getInputStream()) {
             head = in.readNBytes(PDF_MAGIC.length);
         } catch (IOException e) {
+            log.error("Could not read the uploaded insurance copy ({} bytes)", file.getSize(), e);
             throw new UncheckedIOException("Could not read the uploaded file", e);
         }
         if (!type.equals("application/pdf") || !Arrays.equals(head, PDF_MAGIC)) {

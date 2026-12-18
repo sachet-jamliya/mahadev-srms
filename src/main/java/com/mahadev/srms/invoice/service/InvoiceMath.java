@@ -5,7 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 
 /** Money rules for invoices: GST-inclusive price split, financial year, and amounts in Indian words. */
-final class InvoiceMath {
+public final class InvoiceMath {
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     private static final String[] ONES = {"", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
@@ -32,7 +32,7 @@ final class InvoiceMath {
     }
 
     /** e.g. 125000.50 -> "Rupees One Lakh Twenty Five Thousand and Fifty Paise Only" */
-    static String rupeesInWords(BigDecimal amount) {
+    public static String rupeesInWords(BigDecimal amount) {
         BigDecimal value = money(amount);
         long rupees = value.longValue();
         int paise = value.remainder(BigDecimal.ONE).movePointRight(2).intValue();

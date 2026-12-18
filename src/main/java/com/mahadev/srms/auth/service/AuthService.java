@@ -41,8 +41,10 @@ public class AuthService {
             Authentication result = authenticationManager.authenticate(
                     UsernamePasswordAuthenticationToken.unauthenticated(name, password));
             recordSuccess(result.getName());
+            log.info("User '{}' logged in", result.getName());
             return result;
         } catch (BadCredentialsException ex) {
+            log.warn("Failed login for user '{}'", name);
             recordFailure(name);
             throw ex;
         }
@@ -50,6 +52,7 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public AppUser currentUser(String username) {
+        log.debug("Loading user '{}'", username);
         return userRepository.findByUsernameIgnoreCase(username)
                 .orElseThrow(() -> new ResourceNotFoundException("User", username));
     }
@@ -58,6 +61,7 @@ public class AuthService {
     public void changePassword(String username, ChangePasswordRequest request) {
         AppUser user = currentUser(username);
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            log.debug("Password change for user '{}' rejected: current password does not match", username);
             throw new BusinessRuleException("Current password is incorrect");
         }
         if (request.currentPassword().equals(request.newPassword())) {

@@ -22,6 +22,8 @@ public record ServiceJobResponse(
         String complaints,
         String workDone,
         String mechanicName,
+        /** Employee id when the mechanic was picked from the employee list. */
+        Long mechanicId,
         LocalDate promisedDate,
         BigDecimal labourCharge,
         List<Part> parts,

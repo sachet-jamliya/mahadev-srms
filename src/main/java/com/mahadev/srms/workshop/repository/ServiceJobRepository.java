@@ -23,6 +23,12 @@ public interface ServiceJobRepository extends JpaRepository<ServiceJob, Long>, J
 
     boolean existsByVehicleId(Long vehicleId);
 
+    /** A mechanic's latest jobs, for the employee page. */
+    @EntityGraph(attributePaths = {"customer", "vehicle"})
+    List<ServiceJob> findTop10ByMechanicIdOrderByDateInDescIdDesc(Long employeeId);
+
+    long countByMechanicIdAndStatusNot(Long employeeId, ServiceJob.Status status);
+
     List<ServiceJob> findByVehicleIdAndStatusIn(Long vehicleId, Collection<ServiceJob.Status> statuses);
 
     /** [status, count] for the workshop board's tabs. */
