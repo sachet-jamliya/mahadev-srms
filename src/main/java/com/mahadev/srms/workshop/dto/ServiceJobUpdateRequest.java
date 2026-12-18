@@ -17,6 +17,8 @@ public record ServiceJobUpdateRequest(
         @NotBlank @Size(max = 1000) String complaints,
         @Size(max = 2000) String workDone,
         @Size(max = 100) String mechanicName,
+        /** The mechanic picked from the employee list; when given, it replaces mechanicName. */
+        Long mechanicId,
         LocalDate promisedDate,
         @DecimalMin("0") BigDecimal labourCharge,
         /** Parts fitted; on update the whole list is replaced. Null means none (open) or unchanged (update). */

@@ -4,9 +4,9 @@ import { kycPhotoProblem, type KycChange, type KycSlot } from './kyc'
 import type { CustomerDocument } from './types'
 
 interface Props {
-  slot: KycSlot
-  /** Photo already saved for this customer (edit form), if any. */
-  existing: CustomerDocument | undefined
+  slot: KycSlot<string>
+  /** Photo already saved for this customer or employee (edit form), if any. */
+  existing: Pick<CustomerDocument, 'downloadUrl' | 'fileName' | 'originalFileName'> | undefined
   change: KycChange
   onChange: (change: KycChange) => void
 }

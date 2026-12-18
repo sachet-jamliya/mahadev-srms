@@ -8,6 +8,7 @@ import { useVehicle } from '../vehicles/api'
 import { formatRupees, vehicleTitle } from '../vehicles/labels'
 import type { Vehicle } from '../vehicles/types'
 import { useIssueInvoice } from './api'
+import { EmployeeSelect } from '../employees/EmployeeSelect'
 import { PAYMENT_MODES, type InvoiceInput } from './types'
 
 type AmountKey = 'exShowroomPrice' | 'onRoadPrice'
@@ -38,6 +39,7 @@ function InvoiceForm({ customerId, vehicle }: { customerId: number; vehicle: Veh
     onRoadPrice: vehicle.onRoadPrice == null ? '' : String(vehicle.onRoadPrice),
   })
   const [paymentMode, setPaymentMode] = useState('')
+  const [soldBy, setSoldBy] = useState('')
   const [remarks, setRemarks] = useState('')
 
   const exShowroom = Number(amounts.exShowroomPrice || 0)
@@ -54,6 +56,7 @@ function InvoiceForm({ customerId, vehicle }: { customerId: number; vehicle: Veh
       exShowroomPrice: value('exShowroomPrice'),
       onRoadPrice: value('onRoadPrice'),
       paymentMode: paymentMode || null,
+      soldById: soldBy ? Number(soldBy) : null,
       remarks: remarks.trim() || null,
     }
     issue.mutate(input, { onSuccess: () => navigate(backTo) })
@@ -125,6 +128,9 @@ function InvoiceForm({ customerId, vehicle }: { customerId: number; vehicle: Veh
           </Field>
           <Field label="On-road price (₹)" required error={errors.onRoadPrice} hint="Printed on the customer copy">
             <Input type="number" min={0} step="0.01" value={amounts.onRoadPrice} onChange={set('onRoadPrice')} aria-invalid={!!errors.onRoadPrice} />
+          </Field>
+          <Field label="Sold by" error={errors.soldById} hint="The sales executive who made the sale">
+            <EmployeeSelect value={soldBy} onChange={setSoldBy} preferred={['SALES_EXECUTIVE', 'MANAGER', 'OWNER']} aria-label="Sold by" />
           </Field>
           <Field label="Remarks" error={errors.remarks} className="sm:col-span-2">
             <Textarea rows={2} value={remarks} onChange={(e) => setRemarks(e.target.value)} maxLength={500} />

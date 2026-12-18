@@ -2,6 +2,7 @@ package com.mahadev.srms.workshop.entity;
 
 import com.mahadev.srms.common.entity.BaseEntity;
 import com.mahadev.srms.customer.entity.Customer;
+import com.mahadev.srms.employee.entity.Employee;
 import com.mahadev.srms.vehicle.entity.CustomerVehicle;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -109,8 +110,14 @@ public class ServiceJob extends BaseEntity {
     @Column(length = 2000)
     private String workDone;
 
+    /** The mechanic's name: an employee's name when {@link #mechanic} is set, or typed in (older jobs). */
     @Column(length = 100)
     private String mechanicName;
+
+    /** The employee who works on the job, if picked from the employee list. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "mechanic_employee_id")
+    private Employee mechanic;
 
     private LocalDate promisedDate;
 

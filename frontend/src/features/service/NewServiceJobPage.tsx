@@ -14,6 +14,8 @@ import { useOpenServiceJob, useQuickOpenServiceJob, useVehicleServiceStatus } fr
 import { JOB_TYPE_LABELS } from './labels'
 import { toPartInputs, type PartRow } from './parts'
 import { PartsEditor } from './PartsEditor'
+import { mechanicChoiceOf, mechanicInput, type MechanicChoice } from '../employees/employeeHelpers'
+import { MechanicField } from '../employees/MechanicField'
 import type { JobType, ServiceJobInput } from './types'
 
 const today = () => new Date().toLocaleDateString('en-CA')
@@ -26,7 +28,6 @@ interface JobForm {
   dateIn: string
   odometerKm: string
   complaints: string
-  mechanicName: string
   promisedDate: string
   labourCharge: string
 }
@@ -56,13 +57,13 @@ export function NewServiceJobPage() {
   const status = useVehicleServiceStatus(customerId ?? 0, vehicleId ?? 0, vehicleId !== undefined)
   const [walkIn, setWalkIn] = useState(false)
   const [parts, setParts] = useState<PartRow[]>([])
+  const [mechanic, setMechanic] = useState<MechanicChoice>(() => mechanicChoiceOf())
 
   const [job, setJob] = useState<JobForm>({
     type: 'PAID_SERVICE',
     dateIn: today(),
     odometerKm: '',
     complaints: '',
-    mechanicName: '',
     promisedDate: '',
     labourCharge: '',
   })
@@ -100,7 +101,7 @@ export function NewServiceJobPage() {
       dateIn: job.dateIn,
       odometerKm: num(job.odometerKm),
       complaints: job.complaints,
-      mechanicName: blank(job.mechanicName),
+      ...mechanicInput(mechanic),
       promisedDate: blank(job.promisedDate),
       labourCharge: num(job.labourCharge),
       parts: toPartInputs(parts),
@@ -334,9 +335,7 @@ export function NewServiceJobPage() {
             <Field label="Customer's complaints" required error={err('complaints')} className="sm:col-span-2">
               <Textarea rows={3} value={job.complaints} onChange={setJ('complaints')} maxLength={1000} placeholder="e.g. Battery drains fast, brake noise" />
             </Field>
-            <Field label="Mechanic" error={err('mechanicName')}>
-              <Input value={job.mechanicName} onChange={setJ('mechanicName')} maxLength={100} />
-            </Field>
+            <MechanicField value={mechanic} onChange={setMechanic} error={err('mechanicName') ?? err('mechanicId')} />
             <Field label="Labour charge (₹)" error={err('labourCharge')} hint="Can be filled in or changed later. No GST on service.">
               <Input type="number" min={0} step="0.01" value={job.labourCharge} onChange={setJ('labourCharge')} />
             </Field>

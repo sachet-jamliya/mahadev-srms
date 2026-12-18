@@ -10,11 +10,13 @@ interface Props {
   onChange: (value: AddressForm) => void
   /** Field errors keyed by the address field name (without any "address." prefix). */
   errors: Record<string, string>
+  /** Without address type and landmark, and nothing required (used for employees). */
+  simple?: boolean
 }
 
 const OTHER_CITY = '__other__'
 
-export function AddressFields({ value, onChange, errors }: Props) {
+export function AddressFields({ value, onChange, errors, simple = false }: Props) {
   const set = (key: keyof AddressForm) => (e: { target: { value: string } }) => onChange({ ...value, [key]: e.target.value })
 
   const cities = citiesOf(value.state)
@@ -41,25 +43,27 @@ export function AddressFields({ value, onChange, errors }: Props) {
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Address type">
-        <Select value={value.addressType} onChange={set('addressType')}>
-          {ADDRESS_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {humanize(t)}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label="PIN code" required error={errors.pinCode}>
+      {!simple && (
+        <Field label="Address type">
+          <Select value={value.addressType} onChange={set('addressType')}>
+            {ADDRESS_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {humanize(t)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+      <Field label="PIN code" required={!simple} error={errors.pinCode}>
         <Input value={value.pinCode} onChange={set('pinCode')} inputMode="numeric" maxLength={6} aria-invalid={!!errors.pinCode} />
       </Field>
-      <Field label="Address line 1" required error={errors.line1} className="sm:col-span-2">
+      <Field label="Address line 1" required={!simple} error={errors.line1} className="sm:col-span-2">
         <Input value={value.line1} onChange={set('line1')} aria-invalid={!!errors.line1} />
       </Field>
       <Field label="Address line 2" error={errors.line2} className="sm:col-span-2">
         <Input value={value.line2} onChange={set('line2')} />
       </Field>
-      <Field label="State" required error={errors.state}>
+      <Field label="State" required={!simple} error={errors.state}>
         <Select value={value.state} onChange={(e) => changeState(e.target.value)} aria-invalid={!!errors.state}>
           <option value="">Select a state</option>
           {legacyState && <option value={legacyState}>{legacyState}</option>}
@@ -70,7 +74,7 @@ export function AddressFields({ value, onChange, errors }: Props) {
           ))}
         </Select>
       </Field>
-      <Field label="City" required error={customCity ? undefined : errors.city} hint={!value.state ? 'Choose a state first' : undefined}>
+      <Field label="City" required={!simple} error={customCity ? undefined : errors.city} hint={!value.state ? 'Choose a state first' : undefined}>
         <Select
           value={customCity ? OTHER_CITY : value.city}
           onChange={(e) => changeCity(e.target.value)}
@@ -87,13 +91,15 @@ export function AddressFields({ value, onChange, errors }: Props) {
         </Select>
       </Field>
       {customCity && (
-        <Field label="City / town name" required error={errors.city}>
+        <Field label="City / town name" required={!simple} error={errors.city}>
           <Input value={value.city} onChange={set('city')} maxLength={100} autoFocus={otherChosen} aria-invalid={!!errors.city} />
         </Field>
       )}
-      <Field label="Landmark" error={errors.landmark}>
-        <Input value={value.landmark} onChange={set('landmark')} />
-      </Field>
+      {!simple && (
+        <Field label="Landmark" error={errors.landmark}>
+          <Input value={value.landmark} onChange={set('landmark')} />
+        </Field>
+      )}
     </div>
   )
 }

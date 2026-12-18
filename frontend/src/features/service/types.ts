@@ -18,6 +18,8 @@ export interface ServiceJob {
   complaints: string
   workDone: string | null
   mechanicName: string | null
+  /** Set when the mechanic was picked from the employees. */
+  mechanicId: number | null
   promisedDate: string | null
   /** Entered per job (a free service starts at the usual rate); no GST on service. */
   labourCharge: number | null
@@ -60,6 +62,7 @@ export interface ServiceJobInput {
   odometerKm: number | null
   complaints: string
   mechanicName: string | null
+  mechanicId: number | null
   promisedDate: string | null
   labourCharge: number | null
   parts: ServicePartInput[]
@@ -70,6 +73,7 @@ export interface ServiceJobUpdate {
   complaints: string
   workDone: string | null
   mechanicName: string | null
+  mechanicId: number | null
   promisedDate: string | null
   labourCharge: number | null
   parts: ServicePartInput[]

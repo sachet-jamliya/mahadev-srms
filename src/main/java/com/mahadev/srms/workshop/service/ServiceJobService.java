@@ -29,6 +29,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.mahadev.srms.employee.entity.Employee;
+import com.mahadev.srms.employee.service.EmployeeService;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -60,6 +62,7 @@ public class ServiceJobService {
     private final CustomerActivityService activityService;
     private final ServiceJobPdfRenderer pdfRenderer;
     private final WorkshopProperties workshop;
+    private final EmployeeService employeeService;
 
     @Transactional
     public ServiceJobResponse open(Long customerId, Long vehicleId, ServiceJobRequest r) {
@@ -76,7 +79,7 @@ public class ServiceJobService {
         job.setDateIn(r.dateIn());
         job.setOdometerKm(r.odometerKm());
         job.setComplaints(r.complaints().trim());
-        job.setMechanicName(clean(r.mechanicName()));
+        setMechanic(job, r.mechanicId(), r.mechanicName());
         job.setPromisedDate(promised(r.promisedDate(), r.dateIn()));
         if (r.type() == ServiceJob.Type.FREE_SERVICE) {
             job.setFreeServiceNumber(freeServiceNumber(vehicle, r.freeServiceNumber()));
@@ -128,7 +131,7 @@ public class ServiceJobService {
         job.setOdometerKm(r.odometerKm());
         job.setComplaints(r.complaints().trim());
         job.setWorkDone(clean(r.workDone()));
-        job.setMechanicName(clean(r.mechanicName()));
+        setMechanic(job, r.mechanicId(), r.mechanicName());
         job.setPromisedDate(promised(r.promisedDate(), job.getDateIn()));
         job.setLabourCharge(money(r.labourCharge()));
         if (r.parts() != null) {
@@ -449,12 +452,24 @@ public class ServiceJobService {
         };
     }
 
+    /** A mechanic picked from the employees wins; otherwise the typed name (no employee link) is kept. */
+    private void setMechanic(ServiceJob job, Long mechanicId, String typedName) {
+        if (mechanicId != null) {
+            Employee mechanic = employeeService.forAssignment(mechanicId, job.getMechanic(), "the mechanic");
+            job.setMechanic(mechanic);
+            job.setMechanicName(mechanic.getFullName());
+        } else {
+            job.setMechanic(null);
+            job.setMechanicName(clean(typedName));
+        }
+    }
+
     ServiceJobResponse toResponse(ServiceJob j) {
         var c = j.getCustomer();
         var v = j.getVehicle();
         return new ServiceJobResponse(j.getId(), j.getJobNumber(), j.getStatus(), j.getStatus().next(), j.getType(),
                 j.getFreeServiceNumber(), j.getDateIn(), j.getOdometerKm(), j.getComplaints(), j.getWorkDone(),
-                j.getMechanicName(), j.getPromisedDate(), j.getLabourCharge(),
+                j.getMechanicName(), j.getMechanic() == null ? null : j.getMechanic().getId(), j.getPromisedDate(), j.getLabourCharge(),
                 j.getParts().stream().map(p -> new ServiceJobResponse.Part(p.getId(), p.getName(), p.getPartNumber(),
                         p.getQuantity(), p.getUnitPrice(), p.isUnderWarranty(), p.getAmount())).toList(),
                 j.partsTotal(), j.totalAmount(), j.getReadyAt(), j.getDeliveredAt(),

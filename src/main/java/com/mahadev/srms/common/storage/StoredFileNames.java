@@ -46,6 +46,16 @@ public final class StoredFileNames {
         return code + "/" + name;
     }
 
+    /** Same layout for an employee: "EMP-0001/EMP-0001_Ravi-Kumar_Aadhaar-Front_20261218-101500". */
+    public static String employeeFile(String employeeCode, String employeeName, String document, Instant at) {
+        return customerFile(employeeCode, employeeName, document, null, at);
+    }
+
+    /** A name for a generated file (not stored), e.g. "EMP-0001_Ravi-Kumar_Joining-Letter" (no date, no extension). */
+    public static String generatedFile(String code, String name, String document) {
+        return slug(code, 20, "FILE") + '_' + slug(name, MAX_NAME_PART, "Name") + '_' + slug(document, MAX_NAME_PART, "Document");
+    }
+
     /** "Kavita Patel" -> "Kavita-Patel", "Sürya  K." -> "Surya-K"; never empty, at most {@code max} characters. */
     static String slug(String value, int max, String fallback) {
         if (value == null) {

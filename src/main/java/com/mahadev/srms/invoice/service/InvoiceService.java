@@ -28,6 +28,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.mahadev.srms.employee.entity.Employee;
+import com.mahadev.srms.employee.service.EmployeeService;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -58,6 +60,7 @@ public class InvoiceService {
     private final CustomerService customerService;
     private final CustomerActivityService activityService;
     private final InvoicePdfRenderer pdfRenderer;
+    private final EmployeeService employeeService;
 
     /** Issues the invoice for a scooter. A scooter has at most one issued invoice; cancel it to issue a new one. */
     @Transactional
@@ -83,6 +86,11 @@ public class InvoiceService {
         copyVehicle(invoice, vehicle);
         applyAmounts(invoice, r);
         invoice.setPaymentMode(clean(r.paymentMode()));
+        if (r.soldById() != null) {
+            Employee seller = employeeService.forAssignment(r.soldById(), null, "the seller");
+            invoice.setSoldBy(seller);
+            invoice.setSoldByName(seller.getFullName());
+        }
         invoice.setRemarks(clean(r.remarks()));
         invoice.setInvoiceNumber(nextNumber(r.invoiceDate()));
         invoice = invoiceRepository.save(invoice);
@@ -310,7 +318,8 @@ public class InvoiceService {
                 i.getBatteryDescription(), i.getMotorPowerWatts(), i.getVehicleWarrantyUntil(), i.getBatteryWarrantyUntil(),
                 i.getExShowroomPrice(), i.getGstRate(), i.getTaxableValue(), i.getCgstAmount(), i.getSgstAmount(),
                 i.getRegistrationCharges(), i.getInsuranceAmount(), i.getAccessoriesAmount(), i.getDiscount(),
-                i.getGrandTotal(), i.customerPrice(), i.getPaymentMode(), i.getRemarks(), i.getCancelledAt(),
+                i.getGrandTotal(), i.customerPrice(), i.getPaymentMode(),
+                i.getSoldBy() == null ? null : i.getSoldBy().getId(), i.getSoldByName(), i.getRemarks(), i.getCancelledAt(),
                 i.getCancelReason(), pdfUrl(i, InvoiceCopy.RTO), pdfUrl(i, InvoiceCopy.CUSTOMER), i.getCreatedAt());
     }
 }

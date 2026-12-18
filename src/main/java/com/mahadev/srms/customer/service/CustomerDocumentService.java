@@ -1,8 +1,8 @@
 package com.mahadev.srms.customer.service;
 
-import com.mahadev.srms.common.exception.BusinessRuleException;
 import com.mahadev.srms.common.exception.ResourceNotFoundException;
 import com.mahadev.srms.common.storage.StoredFileNames;
+import com.mahadev.srms.common.storage.UploadedFileTypes;
 import com.mahadev.srms.customer.dto.DocumentResponse;
 import com.mahadev.srms.customer.entity.ActivityType;
 import com.mahadev.srms.customer.entity.Customer;
@@ -19,12 +19,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 
 @Slf4j
 @Service
@@ -72,7 +68,7 @@ public class CustomerDocumentService {
         document.setOriginalFileName(safeFileName(file.getOriginalFilename()));
         document.setStoredFileName(storedName);
         // Some browsers send the non-standard "image/jpg"; store the standard type so downloads display correctly.
-        document.setContentType("image/jpg".equalsIgnoreCase(file.getContentType()) ? "image/jpeg" : file.getContentType());
+        document.setContentType(UploadedFileTypes.standardContentType(file.getContentType()));
         document.setFileSize(file.getSize());
         document.setRemarks(CustomerMapper.clean(remarks));
         document.setUploadedBy(CustomerMapper.clean(uploadedBy));
@@ -130,22 +126,7 @@ public class CustomerDocumentService {
 
     /** JPEG or PNG only, checked by content as well as declared type, so a renamed PDF is rejected. */
     private static void requireImage(MultipartFile file) {
-        if (file == null || file.isEmpty()) {
-            throw new BusinessRuleException("Choose an image file to upload");
-        }
-        String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
-        byte[] head;
-        try (InputStream in = file.getInputStream()) {
-            head = in.readNBytes(4);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not read the uploaded file", e);
-        }
-        boolean jpeg = head.length >= 3 && (head[0] & 0xFF) == 0xFF && (head[1] & 0xFF) == 0xD8 && (head[2] & 0xFF) == 0xFF;
-        boolean png = head.length == 4 && (head[0] & 0xFF) == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G';
-        boolean declaredImage = type.equals("image/jpeg") || type.equals("image/jpg") || type.equals("image/png");
-        if (!declaredImage || !(jpeg || png)) {
-            throw new BusinessRuleException("Aadhaar and PAN card photos must be JPEG, JPG or PNG images");
-        }
+        UploadedFileTypes.requireJpegOrPng(file, "Aadhaar and PAN card photos must be JPEG, JPG or PNG images");
     }
 
     private CustomerDocument load(Long customerId, Long documentId) {

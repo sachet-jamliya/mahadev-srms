@@ -18,6 +18,8 @@ public record InvoiceRequest(
         @NotNull @DecimalMin("1") @Digits(integer = 10, fraction = 2) BigDecimal exShowroomPrice,
         @NotNull @DecimalMin("1") @Digits(integer = 10, fraction = 2) BigDecimal onRoadPrice,
         @Size(max = 30) String paymentMode,
+        /** The employee who sold the scooter (optional); must be an active employee. */
+        Long soldById,
         @Size(max = 500) String remarks
 ) {
 }
