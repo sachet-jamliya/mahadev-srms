@@ -51,6 +51,15 @@ public record VehicleResponse(
         Instant updatedAt
 ) {
 
+    /** The same scooter without what it was sold for and its insurance papers, for users who only service it. */
+    public VehicleResponse forWorkshop() {
+        return new VehicleResponse(id, owner, vehicleModelId, modelName, color, manufactureYear, category, speedModes,
+                chassisNumber, motorNumber, registrationNumber, keyNumber, batteryNumber, batteryType,
+                batteryCapacityKwh, batteryVoltage, chargerNumber, motorPowerWatts, rangeKm, topSpeedKmph, purchaseDate,
+                deliveryDate, null, null, null, vehicleWarrantyUntil, batteryWarrantyUntil, null, null, null, null,
+                status, remarks, soldBy, createdAt, updatedAt);
+    }
+
     /**
      * Uploaded insurance copy; {@code url} downloads it as {@code fileName} (add {@code ?inline=true} to open it in the
      * browser). {@code originalFileName} is the name it had on the uploader's device.

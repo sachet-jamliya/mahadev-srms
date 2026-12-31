@@ -1,6 +1,7 @@
 package com.mahadev.srms.auth;
 
 import com.mahadev.srms.auth.entity.AppUser;
+import com.mahadev.srms.auth.entity.UserRole;
 import com.mahadev.srms.auth.repository.AppUserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -153,6 +154,7 @@ class AuthIntegrationTest {
         AppUser user = new AppUser();
         user.setUsername("user" + SEQ.incrementAndGet() + "-" + System.nanoTime() % 100000);
         user.setFullName("Test User");
+        user.setRole(UserRole.ADMIN);
         user.setPasswordHash(passwordEncoder.encode(password));
         return userRepository.save(user).getUsername();
     }

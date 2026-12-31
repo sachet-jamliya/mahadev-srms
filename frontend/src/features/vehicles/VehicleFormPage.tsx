@@ -6,6 +6,7 @@ import { useCustomer } from '../customers/api'
 import { useVehicleModels } from '../vehicle-models/api'
 import type { VehicleModel } from '../vehicle-models/types'
 import { useDeleteInsuranceCopy, useSaveVehicle, useUploadInsuranceCopy, useVehicle } from './api'
+import { useCan } from '../auth/permissions'
 import { InsuranceCopyPicker } from './InsuranceCopyPicker'
 import { BATTERY_LABELS, CATEGORY_LABELS, SOLD_BY_LABELS, SPEED_MODE_LABELS, STATUS_LABELS, vehicleTitle } from './labels'
 import type { SpeedMode, Vehicle, VehicleCategory, VehicleInput } from './types'
@@ -152,6 +153,7 @@ function VehicleForm({ customerId, customerName, models, vehicle }: FormProps) {
   const [speedModes, setSpeedModes] = useState<SpeedMode[]>(() => vehicle?.speedModes ?? [])
   const save = useSaveVehicle(customerId, vehicle?.id)
   const uploadCopy = useUploadInsuranceCopy(customerId)
+  const can = useCan()
   const deleteCopy = useDeleteInsuranceCopy(customerId)
   const [copy, setCopy] = useState<{ file: File | null; removeExisting: boolean; problem: string | null }>({
     file: null,
@@ -355,7 +357,13 @@ function VehicleForm({ customerId, customerName, models, vehicle }: FormProps) {
             </Select>
             {modelOptions.length === 0 && (
               <span className="mt-1 block text-xs text-amber-600">
-                No models onboarded yet. <Link to="/vehicles/models/new" className="underline">Onboard one</Link> first.
+                {can('editModels') ? (
+                  <>
+                    No models onboarded yet. <Link to="/vehicles/models/new" className="underline">Onboard one</Link> first.
+                  </>
+                ) : (
+                  'No models onboarded yet. Ask the owner to add one first.'
+                )}
               </span>
             )}
           </Field>

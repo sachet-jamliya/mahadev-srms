@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { createBrowserRouter } from 'react-router'
 import { AppLayout } from '../components/layout/AppLayout'
 import { NotFoundPage } from '../pages/NotFoundPage'
@@ -21,7 +22,12 @@ import { EmployeeFormPage } from '../features/employees/EmployeeFormPage'
 import { EmployeeListPage } from '../features/employees/EmployeeListPage'
 import { ChangePasswordPage } from '../features/auth/ChangePasswordPage'
 import { LoginPage } from '../features/auth/LoginPage'
+import { Home, RequirePermission } from '../features/auth/RequirePermission'
 import { RequireAuth } from '../features/auth/RequireAuth'
+import type { Permission } from '../features/auth/permissions'
+import { UsersPage } from '../features/users/UsersPage'
+
+const only = (permission: Permission, page: ReactNode) => <RequirePermission permission={permission}>{page}</RequirePermission>
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -33,26 +39,27 @@ export const router = createBrowserRouter([
       </RequireAuth>
     ),
     children: [
-      { index: true, element: <DashboardPage /> },
-      { path: 'customers', element: <CustomerListPage /> },
-      { path: 'customers/new', element: <CustomerFormPage /> },
-      { path: 'customers/:customerId', element: <CustomerDetailPage /> },
-      { path: 'customers/:customerId/edit', element: <CustomerFormPage /> },
-      { path: 'customers/:customerId/vehicles/new', element: <VehicleFormPage /> },
+      { index: true, element: <Home dashboard={<DashboardPage />} /> },
+      { path: 'customers', element: only('customers', <CustomerListPage />) },
+      { path: 'customers/new', element: only('customers', <CustomerFormPage />) },
+      { path: 'customers/:customerId', element: only('customers', <CustomerDetailPage />) },
+      { path: 'customers/:customerId/edit', element: only('customers', <CustomerFormPage />) },
+      { path: 'customers/:customerId/vehicles/new', element: only('customers', <VehicleFormPage />) },
       { path: 'customers/:customerId/vehicles/:vehicleId', element: <VehicleDetailPage /> },
-      { path: 'customers/:customerId/vehicles/:vehicleId/edit', element: <VehicleFormPage /> },
-      { path: 'customers/:customerId/vehicles/:vehicleId/invoice/new', element: <InvoiceFormPage /> },
-      { path: 'invoices', element: <InvoiceListPage /> },
+      { path: 'customers/:customerId/vehicles/:vehicleId/edit', element: only('customers', <VehicleFormPage />) },
+      { path: 'customers/:customerId/vehicles/:vehicleId/invoice/new', element: only('invoices', <InvoiceFormPage />) },
+      { path: 'invoices', element: only('invoices', <InvoiceListPage />) },
       { path: 'vehicles', element: <VehicleListPage /> },
       { path: 'vehicles/models', element: <ModelListPage /> },
-      { path: 'vehicles/models/new', element: <ModelFormPage /> },
-      { path: 'vehicles/models/:modelId/edit', element: <ModelFormPage /> },
-      { path: 'employees', element: <EmployeeListPage /> },
-      { path: 'employees/new', element: <EmployeeFormPage /> },
-      { path: 'employees/:employeeId', element: <EmployeeDetailPage /> },
-      { path: 'employees/:employeeId/edit', element: <EmployeeFormPage /> },
+      { path: 'vehicles/models/new', element: only('editModels', <ModelFormPage />) },
+      { path: 'vehicles/models/:modelId/edit', element: only('editModels', <ModelFormPage />) },
+      { path: 'employees', element: only('employees', <EmployeeListPage />) },
+      { path: 'employees/new', element: only('employees', <EmployeeFormPage />) },
+      { path: 'employees/:employeeId', element: only('employees', <EmployeeDetailPage />) },
+      { path: 'employees/:employeeId/edit', element: only('employees', <EmployeeFormPage />) },
+      { path: 'users', element: only('users', <UsersPage />) },
       { path: 'account/password', element: <ChangePasswordPage /> },
-      { path: 'sales', element: <PlaceholderPage title="Sales" description="Sales will be added later." /> },
+      { path: 'sales', element: only('dashboard', <PlaceholderPage title="Sales" description="Sales will be added later." />) },
       { path: 'service', element: <ServiceBoardPage /> },
       { path: 'service/new', element: <NewServiceJobPage /> },
       { path: 'service/:jobId', element: <ServiceJobPage /> },

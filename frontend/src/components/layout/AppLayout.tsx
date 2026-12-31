@@ -1,23 +1,28 @@
 import { NavLink, Outlet } from 'react-router'
+import { useCan, type Permission } from '../../features/auth/permissions'
 import { UserMenu } from './UserMenu'
 
 interface NavItem {
   to: string
   label: string
   ready: boolean
+  /** Who sees it; everyone when left out. */
+  permission?: Permission
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Dashboard', ready: true },
-  { to: '/customers', label: 'Customers', ready: true },
+  { to: '/', label: 'Dashboard', ready: true, permission: 'dashboard' },
+  { to: '/customers', label: 'Customers', ready: true, permission: 'customers' },
   { to: '/vehicles', label: 'Vehicles', ready: true },
-  { to: '/invoices', label: 'Invoices', ready: true },
-  { to: '/sales', label: 'Sales', ready: false },
+  { to: '/invoices', label: 'Invoices', ready: true, permission: 'invoices' },
+  { to: '/sales', label: 'Sales', ready: false, permission: 'dashboard' },
   { to: '/service', label: 'Service', ready: true },
-  { to: '/employees', label: 'Employees', ready: true },
+  { to: '/employees', label: 'Employees', ready: true, permission: 'employees' },
+  { to: '/users', label: 'Logins', ready: true, permission: 'users' },
 ]
 
 export function AppLayout() {
+  const can = useCan()
   return (
     <div className="flex h-full">
       <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
@@ -31,7 +36,7 @@ export function AppLayout() {
           </div>
         </div>
         <nav className="flex flex-1 flex-col gap-1 p-3">
-          {NAV_ITEMS.map((item) => (
+          {NAV_ITEMS.filter((item) => !item.permission || can(item.permission)).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

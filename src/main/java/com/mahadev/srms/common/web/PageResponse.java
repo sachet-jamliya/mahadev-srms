@@ -21,4 +21,9 @@ public record PageResponse<T>(
                 page.getTotalElements(),
                 page.getTotalPages());
     }
+
+    /** The same page with each entry converted. */
+    public <R> PageResponse<R> map(Function<T, R> mapper) {
+        return new PageResponse<>(content.stream().map(mapper).toList(), page, size, totalElements, totalPages);
+    }
 }

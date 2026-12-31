@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { Badge, Button, ErrorBanner } from '../../components/ui'
 import { CATEGORY_LABELS, formatRupees } from '../vehicles/labels'
 import { VehiclesTabs } from '../vehicles/VehiclesTabs'
+import { useCan } from '../auth/permissions'
 import { useSetVehicleModelActive, useVehicleModels } from './api'
 
 const months = (value: number | null) => (value == null ? '—' : value % 12 === 0 ? `${value / 12} yr` : `${value} mo`)
@@ -10,6 +11,7 @@ const months = (value: number | null) => (value == null ? '—' : value % 12 ===
 export function ModelListPage() {
   const { data: models, error, isPending } = useVehicleModels()
   const setActive = useSetVehicleModelActive()
+  const canEdit = useCan()('editModels')
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -17,14 +19,20 @@ export function ModelListPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">Vehicle models</h1>
-          <p className="text-sm text-slate-500">Set up each model once. Its details are filled in automatically when you add a customer's scooter.</p>
+          <p className="text-sm text-slate-500">
+            {canEdit
+              ? "Set up each model once. Its details are filled in automatically when you add a customer's scooter."
+              : 'Models the showroom sells, with prices and warranty.'}
+          </p>
         </div>
-        <Link
-          to="/vehicles/models/new"
-          className="inline-flex items-center rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"
-        >
-          + Onboard model
-        </Link>
+        {canEdit && (
+          <Link
+            to="/vehicles/models/new"
+            className="inline-flex items-center rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"
+          >
+            + Onboard model
+          </Link>
+        )}
       </div>
 
       <div className="mt-4 space-y-3">
@@ -64,9 +72,13 @@ export function ModelListPage() {
               {models?.map((m) => (
                 <tr key={m.id} className={m.active ? '' : 'bg-slate-50 text-slate-500'}>
                   <td className="px-4 py-3">
-                    <Link to={`/vehicles/models/${m.id}/edit`} className="font-medium hover:text-brand-700">
-                      {m.name}
-                    </Link>
+                    {canEdit ? (
+                      <Link to={`/vehicles/models/${m.id}/edit`} className="font-medium hover:text-brand-700">
+                        {m.name}
+                      </Link>
+                    ) : (
+                      <span className="font-medium">{m.name}</span>
+                    )}
                     {m.batteryCapacityKwh == null && m.exShowroomPrice == null && (
                       <p className="text-xs text-amber-600">Specs and price not filled in yet</p>
                     )}
@@ -86,20 +98,24 @@ export function ModelListPage() {
                     <Badge tone={m.active ? 'green' : 'slate'}>{m.active ? 'Selling' : 'Discontinued'}</Badge>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-right">
-                    <Link to={`/vehicles/models/${m.id}/edit`} className="mr-1 rounded-md px-2 py-1 text-sm text-slate-600 hover:bg-slate-100">
-                      Edit
-                    </Link>
-                    <Button
-                      variant="ghost"
-                      disabled={setActive.isPending}
-                      onClick={() => {
-                        if (!m.active || window.confirm(`Stop selling ${m.name}? It will no longer appear when adding a scooter. Scooters already sold are not affected.`)) {
-                          setActive.mutate({ id: m.id, active: !m.active })
-                        }
-                      }}
-                    >
-                      {m.active ? 'Discontinue' : 'Resume selling'}
-                    </Button>
+                    {canEdit && (
+                      <>
+                        <Link to={`/vehicles/models/${m.id}/edit`} className="mr-1 rounded-md px-2 py-1 text-sm text-slate-600 hover:bg-slate-100">
+                          Edit
+                        </Link>
+                        <Button
+                          variant="ghost"
+                          disabled={setActive.isPending}
+                          onClick={() => {
+                            if (!m.active || window.confirm(`Stop selling ${m.name}? It will no longer appear when adding a scooter. Scooters already sold are not affected.`)) {
+                              setActive.mutate({ id: m.id, active: !m.active })
+                            }
+                          }}
+                        >
+                          {m.active ? 'Discontinue' : 'Resume selling'}
+                        </Button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}

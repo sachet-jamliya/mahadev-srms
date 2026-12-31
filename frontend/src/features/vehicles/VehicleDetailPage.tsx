@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Badge, Button, Card, ErrorBanner, Spinner } from '../../components/ui'
 import { formatDate, formatDateTime } from '../../lib/format'
 import { VehicleInvoiceCard } from '../invoices/VehicleInvoiceCard'
+import { useCan } from '../auth/permissions'
 import { useDeleteVehicle, useVehicle } from './api'
 import { InsuranceCopyRow } from './InsuranceCopyRow'
 import { BATTERY_LABELS, CATEGORY_LABELS, formatRupees, SOLD_BY_LABELS, SPEED_MODE_LABELS, STATUS_LABELS, validity, vehicleTitle } from './labels'
@@ -26,6 +27,7 @@ function Validity({ date }: { date: string | null }) {
 const unit = (value: number | null, suffix: string) => (value == null ? null : `${value} ${suffix}`)
 
 export function VehicleDetailPage() {
+  const can = useCan()
   const params = useParams()
   const customerId = Number(params.customerId)
   const vehicleId = Number(params.vehicleId)
@@ -39,8 +41,8 @@ export function VehicleDetailPage() {
   if (error) {
     return (
       <div className="mx-auto max-w-3xl space-y-4">
-        <Link to={`/customers/${customerId}`} className="text-sm text-slate-500 hover:text-slate-700">
-          ← Customer
+        <Link to={can('customers') ? `/customers/${customerId}` : '/vehicles'} className="text-sm text-slate-500 hover:text-slate-700">
+          ← Back
         </Link>
         <ErrorBanner error={error} />
       </div>
@@ -56,8 +58,8 @@ export function VehicleDetailPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <div>
-        <Link to={`/customers/${customerId}`} className="text-sm text-slate-500 hover:text-slate-700">
-          ← {v.owner.fullName}
+        <Link to={can('customers') ? `/customers/${customerId}` : '/vehicles'} className="text-sm text-slate-500 hover:text-slate-700">
+          ← {can('customers') ? v.owner.fullName : 'Sold scooters'}
         </Link>
         <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -68,18 +70,23 @@ export function VehicleDetailPage() {
             </div>
             <p className="text-sm text-slate-500">
               {v.category === 'NON_RTO' ? 'Non-RTO' : (v.registrationNumber ?? 'Not registered yet')} · Chassis {v.chassisNumber}
+              {!can('customers') && ` · ${v.owner.fullName}, ${v.owner.primaryMobile}`}
             </p>
           </div>
           <div className="flex gap-2">
-            <Button variant="danger" onClick={onDelete} disabled={remove.isPending}>
-              Remove
-            </Button>
-            <Link
-              to={`/customers/${customerId}/vehicles/${vehicleId}/edit`}
-              className="inline-flex items-center rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"
-            >
-              Edit
-            </Link>
+            {can('remove') && (
+              <Button variant="danger" onClick={onDelete} disabled={remove.isPending}>
+                Remove
+              </Button>
+            )}
+            {can('customers') && (
+              <Link
+                to={`/customers/${customerId}/vehicles/${vehicleId}/edit`}
+                className="inline-flex items-center rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"
+              >
+                Edit
+              </Link>
+            )}
           </div>
         </div>
       </div>
@@ -91,7 +98,7 @@ export function VehicleDetailPage() {
         </div>
       )}
 
-      {v.soldBy !== 'OUTSIDE' && <VehicleInvoiceCard customerId={customerId} vehicleId={vehicleId} />}
+      {v.soldBy !== 'OUTSIDE' && can('invoices') && <VehicleInvoiceCard customerId={customerId} vehicleId={vehicleId} />}
       <VehicleServiceCard customerId={customerId} vehicleId={vehicleId} />
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -129,12 +136,16 @@ export function VehicleDetailPage() {
             <Detail label="Sold by">{SOLD_BY_LABELS[v.soldBy]}</Detail>
             <Detail label="Purchase date">{formatDate(v.purchaseDate)}</Detail>
             <Detail label="Delivery date">{v.deliveryDate ? formatDate(v.deliveryDate) : 'Not delivered'}</Detail>
-            <Detail label="Invoice number">{v.invoiceNumber}</Detail>
-            <Detail label="Ex-showroom price">{formatRupees(v.exShowroomPrice)}</Detail>
-            <Detail label="On-road price">{formatRupees(v.onRoadPrice)}</Detail>
+            {can('salePrices') && (
+              <>
+                <Detail label="Invoice number">{v.invoiceNumber}</Detail>
+                <Detail label="Ex-showroom price">{formatRupees(v.exShowroomPrice)}</Detail>
+                <Detail label="On-road price">{formatRupees(v.onRoadPrice)}</Detail>
+              </>
+            )}
           </dl>
         </Card>
-        <Card title="Warranty and insurance">
+        <Card title={can('salePrices') ? 'Warranty and insurance' : 'Warranty'}>
           <dl className="grid grid-cols-2 gap-4">
             <Detail label="Battery warranty">
               <Validity date={v.batteryWarrantyUntil} />
@@ -142,12 +153,16 @@ export function VehicleDetailPage() {
             <Detail label="Motor warranty">
               <Validity date={v.vehicleWarrantyUntil} />
             </Detail>
-            <Detail label="Insurance company">{v.insuranceProvider}</Detail>
-            <Detail label="Policy number">{v.insurancePolicyNumber}</Detail>
-            <Detail label="Insurance">
-              <Validity date={v.insuranceValidUntil} />
-            </Detail>
-            <InsuranceCopyRow vehicle={v} />
+            {can('salePrices') && (
+              <>
+                <Detail label="Insurance company">{v.insuranceProvider}</Detail>
+                <Detail label="Policy number">{v.insurancePolicyNumber}</Detail>
+                <Detail label="Insurance">
+                  <Validity date={v.insuranceValidUntil} />
+                </Detail>
+                <InsuranceCopyRow vehicle={v} />
+              </>
+            )}
           </dl>
         </Card>
         <Card title="Other">

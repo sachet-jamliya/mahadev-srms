@@ -21,6 +21,7 @@ import com.mahadev.srms.workshop.entity.ServiceJob;
 import com.mahadev.srms.workshop.repository.ServiceJobRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -45,6 +46,7 @@ public class EmployeeService {
     private final InvoiceRepository invoiceRepository;
     private final ServiceJobRepository jobRepository;
     private final EmployeeLetterPdfRenderer letterRenderer;
+    private final ApplicationEventPublisher events;
 
     /** A letter PDF with its download name, e.g. EMP-0001_Ravi-Kumar_Joining-Letter.pdf */
     public record Letter(byte[] pdf, String fileName) {
@@ -135,6 +137,7 @@ public class EmployeeService {
             employee.setStatus(Employee.Status.LEFT);
             employee.setLeavingDate(r.leavingDate());
             employee.setLeavingReason(clean(r.reason()));
+            events.publishEvent(new EmployeeLeftEvent(id));
             log.info("Employee {} ({}) marked as left on {}", id, employee.getEmployeeCode(), r.leavingDate());
         } else {
             // Rejoining: back to active; the earlier leaving details no longer apply.

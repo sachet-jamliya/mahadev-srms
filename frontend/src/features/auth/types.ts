@@ -1,8 +1,10 @@
+export type Role = 'ADMIN' | 'SALES' | 'MECHANIC'
+
 export interface CurrentUser {
   id: number
   username: string
   fullName: string
-  role: 'ADMIN'
+  role: Role
 }
 
 export interface LoginInput {

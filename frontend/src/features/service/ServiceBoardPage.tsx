@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { Badge, Button, ErrorBanner, Input } from '../../components/ui'
 import { formatDate } from '../../lib/format'
 import { formatRupees } from '../vehicles/labels'
+import { useCan } from '../auth/permissions'
 import { useServiceJobCounts, useServiceJobs } from './api'
 import { JOB_STATUS_LABELS, JOB_STATUS_TONES, jobTypeLabel } from './labels'
 import type { JobStatus } from './types'
@@ -23,6 +24,7 @@ const TABS: { key: JobStatus | '' | 'ALL'; label: string }[] = [
 
 /** Workshop board: every job card, by status, searchable. */
 export function ServiceBoardPage() {
+  const can = useCan()
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const tab = (params.get('tab') ?? '') as JobStatus | '' | 'ALL'
@@ -144,9 +146,13 @@ export function ServiceBoardPage() {
                     <p className="text-xs text-slate-500">In {formatDate(j.dateIn)}</p>
                   </td>
                   <td className="px-4 py-3">
-                    <Link to={`/customers/${j.customer.id}`} className="hover:text-brand-700">
-                      {j.customer.fullName}
-                    </Link>
+                    {can('customers') ? (
+                      <Link to={`/customers/${j.customer.id}`} className="hover:text-brand-700">
+                        {j.customer.fullName}
+                      </Link>
+                    ) : (
+                      j.customer.fullName
+                    )}
                     <p className="text-xs text-slate-500">{j.customer.primaryMobile}</p>
                   </td>
                   <td className="hidden px-4 py-3 md:table-cell">

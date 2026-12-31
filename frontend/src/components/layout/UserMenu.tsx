@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useAuth } from '../../features/auth/AuthContext'
+import { roleLabel } from '../../features/auth/permissions'
 
 /** Logged-in user's name in the header, with change password and log out. */
 export function UserMenu() {
@@ -43,7 +44,7 @@ export function UserMenu() {
       </button>
       {open && (
         <div role="menu" className="absolute right-0 z-20 mt-1 w-48 rounded-md border border-slate-200 bg-white py-1 shadow-lg">
-          <p className="border-b border-slate-100 px-3 py-2 text-xs text-slate-500">Signed in as {user.username}</p>
+          <p className="border-b border-slate-100 px-3 py-2 text-xs text-slate-500">Signed in as {user.username} ({roleLabel(user.role)})</p>
           <Link role="menuitem" to="/account/password" onClick={() => setOpen(false)}
             className="block px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
             Change password

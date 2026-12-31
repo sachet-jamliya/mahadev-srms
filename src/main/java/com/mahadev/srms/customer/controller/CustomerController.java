@@ -1,5 +1,6 @@
 package com.mahadev.srms.customer.controller;
 
+import com.mahadev.srms.auth.entity.UserRole;
 import com.mahadev.srms.common.web.PageResponse;
 import com.mahadev.srms.customer.dto.ActivityResponse;
 import com.mahadev.srms.customer.dto.CustomerCreateRequest;
@@ -17,6 +18,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -58,9 +60,10 @@ public class CustomerController {
 
     /** Exact lookup by primary mobile, e.g. when a customer walks into the showroom. */
     @GetMapping("/lookup")
-    public CustomerResponse lookupByMobile(@RequestParam String mobile) {
+    public CustomerResponse lookupByMobile(@RequestParam String mobile, Authentication authentication) {
         log.debug("GET customer lookup by mobile");
-        return customerService.getByMobile(mobile);
+        CustomerResponse customer = customerService.getByMobile(mobile);
+        return UserRole.MECHANIC.isRoleOf(authentication) ? customer.forWorkshop() : customer;
     }
 
     @GetMapping("/{customerId}")
