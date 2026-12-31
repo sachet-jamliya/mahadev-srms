@@ -1,5 +1,6 @@
 package com.mahadev.srms.vehicle.controller;
 
+import com.mahadev.srms.auth.entity.UserRole;
 import com.mahadev.srms.common.web.PageResponse;
 import com.mahadev.srms.vehicle.dto.InsuranceCopyLink;
 import com.mahadev.srms.vehicle.dto.VehicleResponse;
@@ -11,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,10 +35,12 @@ public class VehicleSearchController {
     public PageResponse<VehicleResponse> search(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) VehicleStatus status,
-            @PageableDefault(size = 20, sort = "purchaseDate", direction = Sort.Direction.DESC) Pageable pageable) {
+            @PageableDefault(size = 20, sort = "purchaseDate", direction = Sort.Direction.DESC) Pageable pageable,
+            Authentication authentication) {
         log.debug("GET vehicles search, q present {} (length {}), status {}, page {}", q != null && !q.isBlank(),
                 q == null ? 0 : q.length(), status, pageable);
-        return vehicleService.search(q, status, pageable);
+        PageResponse<VehicleResponse> found = vehicleService.search(q, status, pageable);
+        return UserRole.MECHANIC.isRoleOf(authentication) ? found.map(VehicleResponse::forWorkshop) : found;
     }
 
     /** Insurance copies for a page of customers, keyed by customer id (for the customer list's download column). */

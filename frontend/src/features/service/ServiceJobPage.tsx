@@ -4,6 +4,7 @@ import { Badge, Button, Card, ErrorBanner, Field, Input, Spinner, Textarea } fro
 import { fieldErrorsOf } from '../../lib/errors'
 import { formatDate, formatDateTime } from '../../lib/format'
 import { formatRupees, SOLD_BY_LABELS } from '../vehicles/labels'
+import { useCan } from '../auth/permissions'
 import { useChangeJobStatus, useServiceJob, useUpdateServiceJob } from './api'
 import { JOB_STATUS_LABELS, JOB_STATUS_TONES, jobTypeLabel, MOVE_LABELS } from './labels'
 import { toPartInputs, toRows } from './parts'
@@ -26,6 +27,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 
 /** Route: /service/:jobId */
 export function ServiceJobPage() {
+  const can = useCan()
   const jobId = Number(useParams().jobId)
   const { data: job, error, isPending } = useServiceJob(jobId)
   const move = useChangeJobStatus(jobId)
@@ -52,7 +54,7 @@ export function ServiceJobPage() {
     move.mutate({ status })
   }
 
-  const active = job.nextStatuses.length > 0
+  const editable = job.nextStatuses.length > 0 && can('workOnJobs')
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -90,7 +92,7 @@ export function ServiceJobPage() {
                 Print bill
               </a>
             )}
-            {MOVE_ORDER.filter((s) => job.nextStatuses.includes(s)).map((s) => (
+            {MOVE_ORDER.filter((s) => can('workOnJobs') && job.nextStatuses.includes(s)).map((s) => (
               <Button
                 key={s}
                 variant={s === 'CANCELLED' ? 'danger' : s === 'OPEN' ? 'secondary' : 'primary'}
@@ -115,9 +117,13 @@ export function ServiceJobPage() {
         <Card title="Customer">
           <dl className="grid grid-cols-2 gap-4">
             <Detail label="Name">
-              <Link to={`/customers/${job.customer.id}`} className="text-brand-700 hover:underline">
-                {job.customer.fullName}
-              </Link>
+              {can('customers') ? (
+                <Link to={`/customers/${job.customer.id}`} className="text-brand-700 hover:underline">
+                  {job.customer.fullName}
+                </Link>
+              ) : (
+                job.customer.fullName
+              )}
             </Detail>
             <Detail label="Mobile">{job.customer.primaryMobile}</Detail>
             <Detail label="Customer code">{job.customer.customerCode}</Detail>
@@ -137,7 +143,7 @@ export function ServiceJobPage() {
         </Card>
       </div>
 
-      {active ? (
+      {editable ? (
         <JobEditor key={job.id + job.status} job={job} />
       ) : (
         <Card title="Work">
@@ -153,7 +159,7 @@ export function ServiceJobPage() {
           </dl>
         </Card>
       )}
-      {!active && <ChargesCard job={job} />}
+      {!editable && <ChargesCard job={job} />}
     </div>
   )
 }

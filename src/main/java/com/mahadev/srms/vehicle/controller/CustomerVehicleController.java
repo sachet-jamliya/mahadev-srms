@@ -1,5 +1,6 @@
 package com.mahadev.srms.vehicle.controller;
 
+import com.mahadev.srms.auth.entity.UserRole;
 import com.mahadev.srms.vehicle.dto.VehicleRequest;
 import com.mahadev.srms.vehicle.dto.VehicleResponse;
 import com.mahadev.srms.vehicle.service.CustomerVehicleService;
@@ -7,6 +8,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -42,9 +44,11 @@ public class CustomerVehicleController {
     }
 
     @GetMapping("/{vehicleId}")
-    public VehicleResponse get(@PathVariable Long customerId, @PathVariable Long vehicleId) {
+    public VehicleResponse get(@PathVariable Long customerId, @PathVariable Long vehicleId,
+                               Authentication authentication) {
         log.debug("GET vehicle {} of customer {}", vehicleId, customerId);
-        return vehicleService.get(customerId, vehicleId);
+        VehicleResponse vehicle = vehicleService.get(customerId, vehicleId);
+        return UserRole.MECHANIC.isRoleOf(authentication) ? vehicle.forWorkshop() : vehicle;
     }
 
     @PutMapping("/{vehicleId}")

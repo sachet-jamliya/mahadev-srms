@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { Button } from '../../components/ui'
+import { useCan } from '../auth/permissions'
 import { fileSize, insuranceCopyProblem } from './insuranceCopy'
 import type { InsuranceCopy } from './types'
 
@@ -16,6 +17,7 @@ interface Props {
 
 /** Choose the insurance copy PDF in the scooter form; the form uploads it once the scooter is saved. */
 export function InsuranceCopyPicker({ existing, file, removeExisting, problem, onChange }: Props) {
+  const can = useCan()
   const input = useRef<HTMLInputElement>(null)
 
   function onPick(picked: File | undefined) {
@@ -50,7 +52,7 @@ export function InsuranceCopyPicker({ existing, file, removeExisting, problem, o
               Clear
             </Button>
           )}
-          {showExisting && (
+          {showExisting && can('remove') && (
             <Button variant="ghost" className="text-xs text-red-600" onClick={() => onChange({ file: null, removeExisting: true, problem: null })}>
               Remove
             </Button>

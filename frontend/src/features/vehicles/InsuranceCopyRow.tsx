@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react'
 import { Button, ErrorBanner } from '../../components/ui'
 import { formatDateTime } from '../../lib/format'
+import { useCan } from '../auth/permissions'
 import { useDeleteInsuranceCopy, useUploadInsuranceCopy } from './api'
 import { fileSize, insuranceCopyProblem } from './insuranceCopy'
 import type { Vehicle } from './types'
 
 /** Insurance copy (PDF) on the scooter page: view, download, upload, replace or remove. */
 export function InsuranceCopyRow({ vehicle }: { vehicle: Vehicle }) {
+  const can = useCan()
   const input = useRef<HTMLInputElement>(null)
   const upload = useUploadInsuranceCopy(vehicle.owner.id)
   const remove = useDeleteInsuranceCopy(vehicle.owner.id)
@@ -44,7 +46,7 @@ export function InsuranceCopyRow({ vehicle }: { vehicle: Vehicle }) {
           <Button variant="secondary" className="text-xs" onClick={() => input.current?.click()} disabled={upload.isPending}>
             {upload.isPending ? 'Uploading…' : copy ? 'Replace PDF' : 'Upload PDF'}
           </Button>
-          {copy && (
+          {copy && can('remove') && (
             <Button
               variant="ghost"
               className="text-xs text-red-600"

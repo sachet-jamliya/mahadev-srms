@@ -2,12 +2,14 @@ import { Link } from 'react-router'
 import { Badge, Button, Card, ErrorBanner, Spinner } from '../../components/ui'
 import { formatDate } from '../../lib/format'
 import { formatRupees } from '../vehicles/labels'
+import { useCan } from '../auth/permissions'
 import { useCancelInvoice, useVehicleInvoices } from './api'
 import { InvoiceCopyLinks } from './InvoiceCopyLinks'
 
 /** Invoice section on a scooter's page: issue, download, view or cancel. */
 export function VehicleInvoiceCard({ customerId, vehicleId }: { customerId: number; vehicleId: number }) {
   const { data: invoices, error, isPending } = useVehicleInvoices(customerId, vehicleId)
+  const can = useCan()
   const cancel = useCancelInvoice()
   const issued = invoices?.find((i) => i.status === 'ISSUED')
 
@@ -56,7 +58,7 @@ export function VehicleInvoiceCard({ customerId, vehicleId }: { customerId: numb
             </div>
             <div className="flex items-center gap-2">
               <InvoiceCopyLinks rtoPdfUrl={inv.rtoPdfUrl} customerPdfUrl={inv.customerPdfUrl} />
-              {inv.status === 'ISSUED' && (
+              {inv.status === 'ISSUED' && can('cancelInvoices') && (
                 <Button variant="ghost" className="text-xs text-red-600" onClick={() => onCancel(inv.id, inv.invoiceNumber)} disabled={cancel.isPending}>
                   Cancel invoice
                 </Button>

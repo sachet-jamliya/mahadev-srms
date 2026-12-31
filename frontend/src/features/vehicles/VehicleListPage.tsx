@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Badge, Button, ErrorBanner, Input, Select } from '../../components/ui'
 import { formatDate } from '../../lib/format'
+import { useCan } from '../auth/permissions'
 import { useVehicleSearch } from './api'
 import { STATUS_LABELS, vehicleTitle } from './labels'
 import type { VehicleStatus } from './types'
@@ -11,6 +12,7 @@ const PAGE_SIZE = 20
 
 /** All sold scooters, searchable by chassis/registration number, model or owner. */
 export function VehicleListPage() {
+  const can = useCan()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
@@ -115,13 +117,13 @@ export function VehicleListPage() {
                   <td className="px-4 py-3 tabular-nums">{v.category === 'NON_RTO' ? <span className="text-slate-500">Non-RTO</span> : (v.registrationNumber ?? '—')}</td>
                   <td className="hidden px-4 py-3 tabular-nums text-slate-600 md:table-cell">{v.chassisNumber}</td>
                   <td className="px-4 py-3">
-                    <Link
-                      to={`/customers/${v.owner.id}`}
-                      className="hover:text-brand-700"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {v.owner.fullName}
-                    </Link>
+                    {can('customers') ? (
+                      <Link to={`/customers/${v.owner.id}`} className="hover:text-brand-700" onClick={(e) => e.stopPropagation()}>
+                        {v.owner.fullName}
+                      </Link>
+                    ) : (
+                      v.owner.fullName
+                    )}
                     <p className="text-xs text-slate-500">{v.owner.primaryMobile}</p>
                   </td>
                   <td className="hidden px-4 py-3 text-slate-600 lg:table-cell">{formatDate(v.purchaseDate)}</td>

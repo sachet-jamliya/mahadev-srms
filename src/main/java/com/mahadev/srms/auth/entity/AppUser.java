@@ -1,8 +1,12 @@
 package com.mahadev.srms.auth.entity;
 
 import com.mahadev.srms.common.entity.BaseEntity;
+import com.mahadev.srms.employee.entity.Employee;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -29,7 +33,12 @@ public class AppUser extends BaseEntity {
 
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
-    private UserRole role = UserRole.ADMIN;
+    private UserRole role;
+
+    /** The employee this login belongs to, if any. Marking them as left switches the login off. */
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "employee_id", unique = true)
+    private Employee employee;
 
     @Column(nullable = false)
     private boolean active = true;

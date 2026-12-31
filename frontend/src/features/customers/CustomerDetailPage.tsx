@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router'
 import { Badge, Button, Card, ErrorBanner, Spinner, Textarea } from '../../components/ui'
 import { fieldErrorsOf } from '../../lib/errors'
 import { blankToNull, formatDate, formatDateTime, humanize } from '../../lib/format'
+import { useCan } from '../auth/permissions'
 import { AddressFields } from './AddressFields'
 import { KycDocumentsCard } from './KycDocumentsCard'
 import { EMPTY_ADDRESS, type AddressForm } from './addressForm'
@@ -67,6 +68,7 @@ function BackLink() {
 }
 
 function Header({ customer }: { customer: Customer }) {
+  const can = useCan()
   const changeStatus = useChangeStatus(customer.id)
   const active = customer.status === 'ACTIVE'
 
@@ -92,9 +94,11 @@ function Header({ customer }: { customer: Customer }) {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant={active ? 'danger' : 'secondary'} onClick={toggleStatus} disabled={changeStatus.isPending}>
-            {active ? 'Deactivate' : 'Activate'}
-          </Button>
+          {can('remove') && (
+            <Button variant={active ? 'danger' : 'secondary'} onClick={toggleStatus} disabled={changeStatus.isPending}>
+              {active ? 'Deactivate' : 'Activate'}
+            </Button>
+          )}
           <Link
             to={`/customers/${customer.id}/edit`}
             className="inline-flex items-center rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"
@@ -159,6 +163,7 @@ function toAddressForm(a: Address): AddressForm {
 }
 
 function AddressesCard({ customerId }: { customerId: number }) {
+  const can = useCan()
   const { data: addresses, error, isPending } = useAddresses(customerId)
   const save = useSaveAddress(customerId)
   const remove = useDeleteAddress(customerId)
@@ -232,9 +237,11 @@ function AddressesCard({ customerId }: { customerId: number }) {
                 <Button variant="ghost" onClick={() => open(a)}>
                   Edit
                 </Button>
-                <Button variant="ghost" className="text-red-600" onClick={() => onDelete(a)} disabled={remove.isPending}>
-                  Remove
-                </Button>
+                {can('remove') && (
+                  <Button variant="ghost" className="text-red-600" onClick={() => onDelete(a)} disabled={remove.isPending}>
+                    Remove
+                  </Button>
+                )}
               </div>
             </div>
           ),
@@ -260,6 +267,7 @@ function AddressesCard({ customerId }: { customerId: number }) {
 }
 
 function NotesCard({ customerId }: { customerId: number }) {
+  const can = useCan()
   const { data: notes, error, isPending } = useNotes(customerId)
   const add = useAddNote(customerId)
   const remove = useDeleteNote(customerId)
@@ -293,13 +301,15 @@ function NotesCard({ customerId }: { customerId: number }) {
                 {n.createdBy ? `${n.createdBy} · ` : ''}
                 {formatDateTime(n.createdAt)}
               </span>
-              <button
-                type="button"
-                className="text-red-600 hover:underline"
-                onClick={() => window.confirm('Delete this note?') && remove.mutate(n.id)}
-              >
-                Delete
-              </button>
+              {can('remove') && (
+                <button
+                  type="button"
+                  className="text-red-600 hover:underline"
+                  onClick={() => window.confirm('Delete this note?') && remove.mutate(n.id)}
+                >
+                  Delete
+                </button>
+              )}
             </div>
           </div>
         ))}

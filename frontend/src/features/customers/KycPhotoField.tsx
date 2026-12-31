@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Button } from '../../components/ui'
+import { useCan } from '../auth/permissions'
 import { kycPhotoProblem, type KycChange, type KycSlot } from './kyc'
 import type { CustomerDocument } from './types'
 
@@ -13,6 +14,7 @@ interface Props {
 
 /** One optional KYC photo section (e.g. Aadhaar front) with a preview; uploaded when the form is saved. */
 export function KycPhotoField({ slot, existing, change, onChange }: Props) {
+  const can = useCan()
   const input = useRef<HTMLInputElement>(null)
   // Preview of the picked file, read when it is picked. Only shown while that file is still the chosen one.
   const [picked, setPicked] = useState<{ file: File; dataUrl: string } | null>(null)
@@ -80,7 +82,7 @@ export function KycPhotoField({ slot, existing, change, onChange }: Props) {
               Clear
             </Button>
           )}
-          {showExisting && (
+          {showExisting && can('remove') && (
             <Button variant="ghost" className="px-2 py-1 text-xs text-red-600" onClick={() => onChange({ file: null, remove: true, problem: null })}>
               Remove
             </Button>

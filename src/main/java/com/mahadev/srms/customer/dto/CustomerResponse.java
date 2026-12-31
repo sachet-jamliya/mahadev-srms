@@ -26,4 +26,10 @@ public record CustomerResponse(
         Instant createdAt,
         Instant updatedAt
 ) {
+
+    /** Just the name, code and mobile, for users who only service the customer's scooter. */
+    public CustomerResponse forWorkshop() {
+        return new CustomerResponse(id, customerCode, fullName, primaryMobile, null, null, null, null, null,
+                customerType, null, null, status, customerSince, null, createdAt, updatedAt);
+    }
 }
